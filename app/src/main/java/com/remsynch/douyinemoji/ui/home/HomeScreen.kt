@@ -121,11 +121,10 @@ fun HomeScreen(
             )
         },
         bottomBar = {
-            if (state.stickers.isNotEmpty()) {
-                HomeBottomBar(
-                    state = state,
-                    onExport = onExport,
-                )
+            Column {
+                val sync = state.sync
+                if (sync is SyncUiState.Running) SyncProgressCard(sync = sync)
+                if (state.stickers.isNotEmpty()) HomeBottomBar(state = state, onExport = onExport)
             }
         },
         containerColor = MaterialTheme.colorScheme.background,
@@ -135,10 +134,6 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            val sync = state.sync
-            if (sync is SyncUiState.Running) {
-                SyncProgressCard(sync = sync)
-            }
             if (state.stickers.isNotEmpty()) {
                 FilterRow(
                     filter = state.filter,
@@ -427,7 +422,7 @@ private fun HomeBottomBar(
             Spacer(Modifier.width(12.dp))
             Button(
                 onClick = onExport,
-                enabled = state.selectedIds.isNotEmpty() && !state.isBusy,
+                enabled = state.selectedIds.isNotEmpty() && !state.isExporting,
             ) {
                 if (export is ExportUiState.Running) {
                     CircularProgressIndicator(

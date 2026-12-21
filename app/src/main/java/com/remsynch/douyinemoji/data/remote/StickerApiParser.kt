@@ -30,6 +30,16 @@ class StickerApiParser(
     fun parseFavorites(raw: String): List<RemoteSticker> {
         val payload = decode(raw)
         if (!payload.ok) fail(payload)
+        return parseStickers(payload)
+    }
+
+    fun parseFavoritesPage(raw: String): FavoritesPage {
+        val payload = decode(raw)
+        if (!payload.ok) fail(payload)
+        return FavoritesPage(parseStickers(payload), payload.hasMore, payload.nextCursor)
+    }
+
+    private fun parseStickers(payload: BridgePayload): List<RemoteSticker> {
         val seen = HashSet<String>()
         return payload.pages
             .flatMap { it.resources }
@@ -133,3 +143,5 @@ class StickerApiParser(
         .digest(value.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it) }
 }
+
+data class FavoritesPage(val stickers: List<RemoteSticker>, val hasMore: Boolean?, val nextCursor: String?)

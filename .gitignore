@@ -1,5 +1,6 @@
 *.iml
 .gradle/
+.kotlin/
 /local.properties
 /.idea/
 .DS_Store
@@ -20,3 +21,6 @@ local.properties
 tools/signer/node_modules/
 tools/signer/.abogus.browser.js
 *.log
+/.apk-version.json
+/.apk-build.lock
+/dist/

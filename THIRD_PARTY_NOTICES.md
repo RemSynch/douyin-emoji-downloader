@@ -25,6 +25,11 @@ MIT 许可正文随 `app/src/main/assets/web/ABOGUS_LICENSE.txt` 保存。
 
 Apache License 2.0。
 
+## Fresco animated-webp / SoLoader
+
+- Fresco animated-webp 3.6.0：https://github.com/facebook/fresco，MIT 许可，用于解码动态 WebP 帧。
+- SoLoader NativeLoader 0.11.0：https://github.com/facebook/SoLoader，Apache License 2.0。
+
 ## Coil
 
 Apache License 2.0（含 `coil-gif`，用于预览 GIF / 动态 WebP）。

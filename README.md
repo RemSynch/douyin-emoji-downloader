@@ -9,12 +9,12 @@
 ## 功能
 
 - 应用内 WebView 打开抖音网页版，账号 Cookie 只保存在本机 WebView 中。
-- 通过抖音网页版收藏表情接口同步**当前账号的全部收藏/自定义表情**，自动翻页、去重、并发下载原图。
+- 通过抖音网页版收藏表情接口同步当前账号的收藏/自定义表情，逐页显示、后台翻页、去重、并发下载原图。同步期间可以选择和导出已加载的表情。
 - 网格预览，支持全部 / 动态 / 静态筛选、全选 / 取消全选、单张勾选。
 - 导出到系统相册 `DCIM/抖音表情`：
   - GIF、PNG、JPEG：原样保存。
   - 静态 WebP：解码为带透明通道的 PNG。
-  - 动态 WebP：默认转 MP4（兼容性最好），可在设置切换为 GIF（循环播放）。
+- 动态 WebP：解码合成动画帧后默认转 MP4，可在设置切换为 GIF（循环播放）。
 - 设置页：导出格式切换、清除本地缓存、退出登录并切换账号。
 - 无账号密码、Cookie 上传，所有请求和文件处理都在本机完成。
 
@@ -42,6 +42,20 @@ export ANDROID_HOME=/path/to/android-sdk
 ```
 
 未提交 `local.properties`，本地开发请通过 `ANDROID_HOME` 或自行创建 `local.properties`。
+
+### Windows 一键打包
+
+双击项目根目录的 `build-apk.bat`，自动构建 Debug APK。也可以在 PowerShell 中执行：
+
+```powershell
+# 默认将上一次成功打包的补丁版本加一
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build-apk.ps1
+
+# 指定版本，格式为主版本.次版本.补丁版本
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build-apk.ps1 -Version 1.2.3
+```
+
+APK 输出到 `dist`，文件名包含版本和 Android versionCode。首次从项目默认版本 `1.0.0` 开始递增；每次成功打包都会递增 versionCode，手动指定版本后下次从该版本继续递增。版本记录保存在本机的 `.apk-version.json`，不提交到 Git；更换或删除这份记录会重置计数。构建失败不会更新记录。脚本使用 JDK 17 和 Android SDK，优先使用 `D:\000_env\android-build` 下的 Gradle 8.9，否则使用项目 Gradle Wrapper。该 APK 使用调试签名，正式发布需要另行配置签名。
 
 ---
 

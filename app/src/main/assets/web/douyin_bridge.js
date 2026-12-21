@@ -120,14 +120,11 @@
     }
   }
 
-  async function fetchFavorites() {
+  async function fetchFavorites(cursor) {
     try {
       if (location.origin !== HOME_ORIGIN) return failure('wrong_origin');
-      var pages = [];
-      var cursor = '0';
-      var visited = {};
-      for (var pageIndex = 0; pageIndex < MAX_PAGES; pageIndex++) {
-        var response = await signedGet(API_FAVORITES, favoriteParams(cursor));
+      cursor = String(cursor || '0');
+      var response = await signedGet(API_FAVORITES, favoriteParams(cursor));
         if (response.httpStatus !== 200) {
           return failure('http_' + response.httpStatus, { httpStatus: response.httpStatus });
         }
@@ -148,22 +145,16 @@
           });
         }
         var page = data.custom_sticker_page_list;
-        if (!page) {
-          // A brand-new account can return no page object for an empty collection.
-          pages.push({ resources: [], has_more: false, next_cursor: 0 });
-          break;
-        }
-        pages.push(page);
-        if (!page.has_more) break;
-        var next = page.next_cursor;
-        if (next === null || typeof next === 'undefined' || String(next) === '0' ||
-            String(next) === String(cursor) || visited[String(next)]) {
-          break;
-        }
-        visited[String(cursor)] = true;
-        cursor = String(next);
-      }
-      return JSON.stringify({ ok: true, pages: pages });
+      var pageExists = !!page;
+      if (!page) page = { resources: [] };
+      var more = page.has_more != null ? page.has_more : data.has_more;
+      var next = page.next_cursor != null ? page.next_cursor : data.next_cursor;
+      var completed = page.is_completed != null ? page.is_completed : data.is_completed;
+      function flag(value) { return value === true || value === 1 || value === '1' || value === 'true'; }
+      var hasMore = more != null ? flag(more) : completed != null ? !flag(completed) :
+        (pageExists ? null : false);
+      return JSON.stringify({ ok: true, pages: [page], hasMore: hasMore,
+        nextCursor: next == null ? null : String(next) });
     } catch (e) {
       return failure((e && e.message) || 'fetch_favorites_failed');
     }

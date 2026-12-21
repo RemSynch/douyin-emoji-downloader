@@ -1,7 +1,7 @@
 package com.remsynch.douyinemoji.data.remote
 
 import com.remsynch.douyinemoji.data.web.DouyinWebSession
-import com.remsynch.douyinemoji.domain.model.RemoteSticker
+import org.json.JSONObject
 
 class DouyinStickerApi(
     private val webSession: DouyinWebSession,
@@ -13,13 +13,13 @@ class DouyinStickerApi(
         return parser.parseLogin(raw)
     }
 
-    suspend fun fetchFavorites(): List<RemoteSticker> {
+    suspend fun fetchFavoritesPage(cursor: String): FavoritesPage {
         webSession.ensureHomeReady()
         val raw = webSession.awaitJs(
-            promiseExpression = "window.__douyinBridge.fetchFavorites()",
+            promiseExpression = "window.__douyinBridge.fetchFavorites(${JSONObject.quote(cursor)})",
             timeoutMs = FAVORITES_TIMEOUT_MS,
         )
-        return parser.parseFavorites(raw)
+        return parser.parseFavoritesPage(raw)
     }
 
     private companion object {

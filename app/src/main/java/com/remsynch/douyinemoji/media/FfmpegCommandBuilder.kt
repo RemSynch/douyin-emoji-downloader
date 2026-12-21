@@ -4,6 +4,17 @@ import com.remsynch.douyinemoji.domain.model.AnimatedOutputFormat
 
 /** Pure command construction, kept free of Android APIs so it can be unit tested. */
 object FfmpegCommandBuilder {
+    fun framesToMp4(manifest: String, output: String, fallback: Boolean = false): String {
+        val encoder = if (fallback) "-c:v mpeg4 -q:v 3" else "-c:v libopenh264 -b:v 1500k"
+        return "-y -hide_banner -loglevel error -f concat -safe 0 -i ${quote(manifest)} -vsync vfr " +
+            "$encoder -pix_fmt yuv420p -vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2\" " +
+            "-movflags +faststart ${quote(output)}"
+    }
+
+    fun framesToGif(manifest: String, output: String): String =
+        "-y -hide_banner -loglevel error -f concat -safe 0 -i ${quote(manifest)} -vsync vfr " +
+            "-filter_complex \"[0:v]split[a][b];[a]palettegen[p];[b][p]paletteuse\" " +
+            "-loop 0 -final_delay 4 ${quote(output)}"
     /**
      * Primary MP4 path uses OpenH264, which is present in the bundled
      * Mobile-FFmpeg build. `-vsync vfr` keeps the WebP frame timestamps.

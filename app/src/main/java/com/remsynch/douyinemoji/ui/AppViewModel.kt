@@ -178,16 +178,16 @@ class AppViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(sync = SyncUiState.Running(SyncStage.Fetching)) }
             try {
-                val outcome = container.stickerRepository.sync { stage ->
-                    _uiState.update { it.copy(sync = SyncUiState.Running(stage)) }
-                }
+                val outcome = container.stickerRepository.sync(
+                    onStage = { stage -> _uiState.update { it.copy(sync = SyncUiState.Running(stage)) } },
+                    onPage = { stickers -> _uiState.update { it.copy(stickers = stickers) } },
+                )
                 _uiState.update { current ->
                     val ids = outcome.stickers.map { it.id }.toSet()
                     current.copy(
                         sync = SyncUiState.Idle,
                         stickers = outcome.stickers,
                         selectedIds = current.selectedIds.filter { it in ids }.toSet(),
-                        filter = StickerFilter.All,
                     )
                 }
                 emit(
@@ -217,7 +217,7 @@ class AppViewModel(
 
     fun exportSelected() {
         val state = _uiState.value
-        if (state.isBusy) return
+        if (state.isExporting) return
         val selected = state.stickers.filter { it.id in state.selectedIds }
         if (selected.isEmpty()) {
             emit("请先勾选要保存的表情")
@@ -233,7 +233,7 @@ class AppViewModel(
                 _uiState.update { current ->
                     current.copy(
                         export = ExportUiState.Idle,
-                        selectedIds = current.selectedIds.intersect(failedIds),
+                        selectedIds = current.selectedIds - (selected.map { it.id }.toSet() - failedIds),
                     )
                 }
                 emit(
@@ -275,6 +275,7 @@ class AppViewModel(
                     )
                 }
                 refreshLocal()
+                if (_uiState.value.stickers.isEmpty() && !_uiState.value.isSyncing) sync()
                 if (manual) emit("登录成功")
             } else {
                 _uiState.update {

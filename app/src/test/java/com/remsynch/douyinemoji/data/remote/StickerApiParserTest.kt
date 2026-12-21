@@ -11,6 +11,14 @@ class StickerApiParserTest {
     private val parser = StickerApiParser()
 
     @Test
+    fun `parses page cursor and preserves string precision`() {
+        val page = parser.parseFavoritesPage("""{"ok":true,"pages":[{"resources":[]}],"hasMore":true,"nextCursor":"9007199254740993"}""")
+        assertEquals(true, page.hasMore)
+        assertEquals("9007199254740993", page.nextCursor)
+        assertTrue(page.stickers.isEmpty())
+    }
+
+    @Test
     fun `prefers animated origin asset and falls back to static`() {
         val raw = """
             {

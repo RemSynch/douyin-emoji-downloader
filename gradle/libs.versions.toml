@@ -39,6 +39,7 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 ffmpeg-mobile = { group = "com.bihe0832.android", name = "lib-ffmpeg-mobile-aaf", version.ref = "ffmpegMobile" }
+animated-webp = { group = "com.facebook.fresco", name = "animated-webp", version = "3.6.0" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]

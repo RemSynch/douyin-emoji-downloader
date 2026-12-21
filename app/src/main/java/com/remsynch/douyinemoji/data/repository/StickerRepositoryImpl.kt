@@ -31,16 +31,48 @@ class StickerRepositoryImpl(
 
     override suspend fun clearLocal() = store.clear()
 
-    override suspend fun sync(onStage: (SyncStage) -> Unit): SyncOutcome {
-        onStage(SyncStage.Fetching)
-        val remote = api.fetchFavorites()
-        if (remote.isEmpty()) {
-            store.save(emptyList())
-            store.cleanup(emptySet())
-            return SyncOutcome(stickers = emptyList(), failures = emptyList(), remoteCount = 0)
+    override suspend fun sync(onStage: (SyncStage) -> Unit, onPage: (List<Sticker>) -> Unit): SyncOutcome {
+        val previousList = store.load()
+        val previous = previousList.associateBy { it.id }
+        val accumulated = mutableListOf<Sticker>()
+        val seenIds = mutableSetOf<String>()
+        val visitedCursors = mutableSetOf<String>()
+        val failures = mutableListOf<DownloadFailure>()
+        var remoteCount = 0
+        var cursor = "0"
+        repeat(100) {
+            if (!visitedCursors.add(cursor)) error("分页游标重复，已保留已同步的表情，请重试")
+            onStage(SyncStage.Fetching)
+            val page = api.fetchFavoritesPage(cursor)
+            val remote = page.stickers.filter { seenIds.add(it.id) }
+            remoteCount += remote.size
+            val downloaded = downloadPage(remote, previous, onStage)
+            accumulated.addAll(downloaded.first)
+            failures.addAll(downloaded.second)
+            // Keep the previous cache until every page has been fetched successfully.
+            val loadedIds = accumulated.mapTo(HashSet()) { it.id }
+            val partial = accumulated + previousList.filter { it.id !in loadedIds }
+            store.save(partial)
+            onPage(partial)
+            if (page.hasMore == null) error("接口未返回分页状态，已保留已同步的表情，无法确认是否全部加载")
+            if (!page.hasMore) {
+                store.save(accumulated)
+                return SyncOutcome(accumulated.toList(), failures.toList(), remoteCount)
+            }
+            val next = page.nextCursor
+            if (next.isNullOrBlank() || next == "0" || next in visitedCursors) {
+                error("接口返回了无效的下一页游标，已保留已同步的表情，请重试")
+            }
+            cursor = next
         }
+        error("分页超过上限，已保留已同步的表情，请重试")
+    }
 
-        val previous = store.load().associateBy { it.id }
+    private suspend fun downloadPage(
+        remote: List<com.remsynch.douyinemoji.domain.model.RemoteSticker>,
+        previous: Map<String, Sticker>,
+        onStage: (SyncStage) -> Unit,
+    ): Pair<List<Sticker>, List<DownloadFailure>> {
         val results = arrayOfNulls<Sticker>(remote.size)
         val failures = Collections.synchronizedList(mutableListOf<DownloadFailure>())
         val completed = AtomicInteger(0)
@@ -97,14 +129,7 @@ class StickerRepositoryImpl(
             }
         }
 
-        val stickers = results.filterNotNull()
-        store.save(stickers)
-        store.cleanup(stickers.map { it.localPath }.toSet())
-        return SyncOutcome(
-            stickers = stickers,
-            failures = failures.toList(),
-            remoteCount = remote.size,
-        )
+        return results.filterNotNull() to failures.toList()
     }
 
     private companion object {

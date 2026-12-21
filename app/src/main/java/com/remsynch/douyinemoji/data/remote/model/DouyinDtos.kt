@@ -13,6 +13,8 @@ data class BridgePayload(
     val statusCode: Int? = null,
     val statusMessage: String? = null,
     val loggedIn: Boolean? = null,
+    val hasMore: Boolean? = null,
+    val nextCursor: String? = null,
 )
 
 @Serializable

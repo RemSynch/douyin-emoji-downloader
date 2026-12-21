@@ -13,8 +13,8 @@ android {
         applicationId = "com.remsynch.douyinemoji"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = providers.gradleProperty("apkVersionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("apkVersionName").orNull ?: "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -79,6 +79,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.ffmpeg.mobile)
+    implementation(libs.animated.webp)
+    implementation("com.facebook.fresco:animated-base:3.6.0")
+    implementation("com.facebook.fresco:imagepipeline-base:3.6.0")
+    implementation("com.facebook.soloader:nativeloader:0.11.0")
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.junit)
