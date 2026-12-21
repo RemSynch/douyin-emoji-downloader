@@ -1,0 +1,42 @@
+# Third-party notices
+
+## abogus 2.1.1
+
+- 项目：https://github.com/sobird/abogus
+- 用途：生成抖音 Web API 的 `a_bogus` 签名。
+- 许可：MIT
+- 本仓库内文件：
+  - `app/src/main/assets/web/abogus.js`（由 `tools/signer/build.mjs` 从 npm 包打包，含对浏览器 `Buffer` 的一处替换）
+  - `app/src/main/assets/web/ABOGUS_LICENSE.txt`
+  - `tools/signer/package.json`、`tools/signer/package-lock.json`、`tools/signer/build.mjs`
+
+MIT 许可正文随 `app/src/main/assets/web/ABOGUS_LICENSE.txt` 保存。
+
+## FFmpeg / Mobile-FFmpeg
+
+- 依赖坐标：`com.bihe0832.android:lib-ffmpeg-mobile-aaf:6.9.0`
+- 包装项目：https://github.com/bihe0832/AndroidAppFactory
+- Mobile-FFmpeg：https://github.com/tanersener/mobile-ffmpeg（FFmpeg v4.4 构建）
+- FFmpeg：https://ffmpeg.org
+- 用途：动态 WebP → MP4 / GIF 转码。
+- AAR 内含的 FFmpeg 构建带 GPL 组件（构建配置见 AAR 内库字符串）；分发 APK 或再分发库时需遵守 AAR 内含组件的相应许可。
+
+## AndroidX / Jetpack Compose / Material
+
+Apache License 2.0。
+
+## Coil
+
+Apache License 2.0（含 `coil-gif`，用于预览 GIF / 动态 WebP）。
+
+## OkHttp
+
+Apache License 2.0。
+
+## kotlinx.coroutines / kotlinx.serialization
+
+Apache License 2.0。
+
+## 其他
+
+本仓库不包含 Douyin 的官方代码、Cookie 或账号凭据，也不包含由 Douyin 提供的 SDK。接口路径和参数来自公开社区逆向实现和页面行为观察，属于非公开接口。
