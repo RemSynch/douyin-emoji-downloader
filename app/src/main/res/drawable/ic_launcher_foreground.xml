@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Sticker card with folded corner -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M32,28 L68,28 Q78,28 78,38 L78,66 L66,78 L30,78 Q22,78 22,70 L22,38 Q22,28 32,28 Z" />
+    <path
+        android:fillColor="#FFD5DE"
+        android:pathData="M66,78 L78,66 L78,72 Q78,78 72,78 Z" />
+    <!-- Eyes -->
+    <path
+        android:fillColor="#FE2C55"
+        android:pathData="M38,43 m-4,0 a4,4 0,1 0,8 0 a4,4 0,1 0,-8 0" />
+    <path
+        android:fillColor="#FE2C55"
+        android:pathData="M58,43 m-4,0 a4,4 0,1 0,8 0 a4,4 0,1 0,-8 0" />
+    <!-- Smile -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M36,55 Q48,67 60,55"
+        android:strokeColor="#FE2C55"
+        android:strokeLineCap="round"
+        android:strokeWidth="4" />
+</vector>
