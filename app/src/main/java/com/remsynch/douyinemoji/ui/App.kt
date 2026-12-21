@@ -1,0 +1,167 @@
+package com.remsynch.douyinemoji.ui
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.View
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.ImageLoader
+import coil.decode.GifDecoder
+import coil.request.ImageRequest
+import com.remsynch.douyinemoji.data.web.DouyinWebSession
+import com.remsynch.douyinemoji.ui.home.HomeScreen
+import com.remsynch.douyinemoji.ui.login.LoginOverlay
+
+@Composable
+fun DouyinEmojiApp(
+    viewModel: AppViewModel,
+    webSession: DouyinWebSession,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    val imageLoader = remember(context) {
+        ImageLoader.Builder(context)
+            .components { add(GifDecoder.Factory()) }
+            .crossfade(true)
+            .build()
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.start()
+        viewModel.messages.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    val webVisible = state.showWeb
+    BackHandler(enabled = webVisible) {
+        if (webSession.webCanGoBack()) {
+            webSession.webGoBack()
+        } else {
+            activity?.finish()
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        // Kept attached for the whole Activity lifetime so hidden signed API
+        // calls keep working; only its size/visibility changes.
+        AndroidView(
+            factory = { webSession.webView },
+            modifier = if (webVisible) Modifier.fillMaxSize() else Modifier.size(1.dp),
+            update = { webView ->
+                webView.visibility = if (webVisible) View.VISIBLE else View.INVISIBLE
+            },
+        )
+
+        when {
+            state.showWeb -> LoginOverlay(
+                loginBusy = state.loginBusy,
+                onCheck = viewModel::checkLoginNow,
+                onReload = viewModel::reloadWeb,
+                onBack = {
+                    if (webSession.webCanGoBack()) webSession.webGoBack() else activity?.finish()
+                },
+            )
+
+            state.session == SessionState.Preparing -> PreparingScreen()
+
+            else -> HomeScreen(
+                state = state,
+                onSync = viewModel::sync,
+                onOpenSettings = viewModel::openSettings,
+                onCloseSettings = viewModel::closeSettings,
+                onFilterChange = viewModel::setFilter,
+                onToggleSelection = viewModel::toggleSelection,
+                onToggleSelectAll = viewModel::toggleSelectAllVisible,
+                onExport = viewModel::exportSelected,
+                onClearLocal = viewModel::clearLocalData,
+                onSwitchAccount = viewModel::switchAccount,
+                onAnimatedFormatChange = viewModel::setAnimatedFormat,
+                imageModel = { sticker ->
+                    ImageRequest.Builder(context)
+                        .data(java.io.File(sticker.localPath))
+                        .crossfade(true)
+                        .build()
+                },
+                imageLoader = imageLoader,
+            )
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    bottom = if (state.showWeb) 132.dp else 96.dp,
+                ),
+        )
+    }
+}
+
+@Composable
+private fun PreparingScreen() {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(20.dp))
+            Text(
+                text = "正在准备抖音会话…",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "首次打开需要加载抖音网页版\n请稍候",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}

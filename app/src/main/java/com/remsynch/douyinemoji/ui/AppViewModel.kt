@@ -1,0 +1,322 @@
+package com.remsynch.douyinemoji.ui
+
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.remsynch.douyinemoji.core.error.LoginRequiredException
+import com.remsynch.douyinemoji.core.util.toUserMessage
+import com.remsynch.douyinemoji.data.web.DouyinDefaults
+import com.remsynch.douyinemoji.data.web.DouyinWebSession
+import com.remsynch.douyinemoji.data.web.WebPageState
+import com.remsynch.douyinemoji.di.AppContainer
+import com.remsynch.douyinemoji.domain.model.AnimatedOutputFormat
+import com.remsynch.douyinemoji.domain.model.Sticker
+import com.remsynch.douyinemoji.domain.model.StickerFilter
+import com.remsynch.douyinemoji.domain.model.SyncStage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+class AppViewModel(
+    private val container: AppContainer,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(UiState())
+    val uiState: StateFlow<UiState> = _uiState.asStateFlow()
+
+    private val _messages = Channel<String>(Channel.BUFFERED)
+    val messages = _messages.receiveAsFlow()
+
+    private var started = false
+    private var authJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            container.preferences.animatedFormat.collect { format ->
+                _uiState.update { it.copy(animatedFormat = format) }
+            }
+        }
+        viewModelScope.launch {
+            val local = runCatching { container.stickerRepository.loadLocal() }.getOrDefault(emptyList())
+            _uiState.update { it.copy(stickers = local) }
+        }
+        viewModelScope.launch {
+            container.webSession.pageState.collect { state ->
+                when (state) {
+                    is WebPageState.Ready -> if (isHomePageUrl(state.url)) scheduleAuthCheck(manual = false)
+                    is WebPageState.Error -> {
+                        if (_uiState.value.session == SessionState.Preparing) {
+                            _uiState.update { it.copy(session = SessionState.LoggedOut, showWeb = true) }
+                        }
+                        emit("抖音网页加载失败：${state.description}")
+                    }
+                    is WebPageState.Loading -> Unit
+                }
+            }
+        }
+    }
+
+    fun start() {
+        if (started) return
+        started = true
+        container.webSession.loadHome()
+    }
+
+    fun checkLoginNow() {
+        scheduleAuthCheck(manual = true)
+    }
+
+    fun reloadWeb() {
+        if (_uiState.value.session == SessionState.LoggedIn) return
+        container.webSession.loadHome(force = true)
+    }
+
+    fun switchAccount() {
+        authJob?.cancel()
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    settingsOpen = false,
+                    session = SessionState.LoggedOut,
+                    showWeb = true,
+                    loginBusy = false,
+                    stickers = emptyList(),
+                    selectedIds = emptySet(),
+                    sync = SyncUiState.Idle,
+                    export = ExportUiState.Idle,
+                )
+            }
+            runCatching { container.stickerRepository.clearLocal() }
+            container.webSession.clearCookiesAndReload()
+        }
+    }
+
+    fun openSettings() {
+        _uiState.update { it.copy(settingsOpen = true) }
+    }
+
+    fun closeSettings() {
+        _uiState.update { it.copy(settingsOpen = false) }
+    }
+
+    fun setAnimatedFormat(format: AnimatedOutputFormat) {
+        container.preferences.setAnimatedFormat(format)
+    }
+
+    fun setFilter(filter: StickerFilter) {
+        _uiState.update { it.copy(filter = filter) }
+    }
+
+    fun toggleSelection(id: String) {
+        if (_uiState.value.isExporting) return
+        _uiState.update { state ->
+            val next = if (id in state.selectedIds) state.selectedIds - id else state.selectedIds + id
+            state.copy(selectedIds = next)
+        }
+    }
+
+    fun toggleSelectAllVisible() {
+        if (_uiState.value.isExporting) return
+        val state = _uiState.value
+        val visibleIds = state.visibleStickers().map { it.id }
+        if (visibleIds.isEmpty()) return
+        val allSelected = visibleIds.all { it in state.selectedIds }
+        _uiState.update { current ->
+            current.copy(
+                selectedIds = if (allSelected) {
+                    current.selectedIds - visibleIds.toSet()
+                } else {
+                    current.selectedIds + visibleIds.toSet()
+                },
+            )
+        }
+    }
+
+    fun clearLocalData() {
+        if (_uiState.value.isBusy) return
+        viewModelScope.launch {
+            try {
+                container.stickerRepository.clearLocal()
+                _uiState.update {
+                    it.copy(
+                        settingsOpen = false,
+                        stickers = emptyList(),
+                        selectedIds = emptySet(),
+                        filter = StickerFilter.All,
+                    )
+                }
+                emit("本地已同步的表情已清除，抖音收藏不受影响")
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                emit("清除本地缓存失败：${error.toUserMessage()}")
+            }
+        }
+    }
+
+    fun sync() {
+        val state = _uiState.value
+        if (state.isBusy) return
+        when (state.session) {
+            SessionState.LoggedIn -> Unit
+            SessionState.Preparing -> return
+            SessionState.LoggedOut -> {
+                emit("请先在网页中登录抖音")
+                _uiState.update { it.copy(showWeb = true) }
+                return
+            }
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(sync = SyncUiState.Running(SyncStage.Fetching)) }
+            try {
+                val outcome = container.stickerRepository.sync { stage ->
+                    _uiState.update { it.copy(sync = SyncUiState.Running(stage)) }
+                }
+                _uiState.update { current ->
+                    val ids = outcome.stickers.map { it.id }.toSet()
+                    current.copy(
+                        sync = SyncUiState.Idle,
+                        stickers = outcome.stickers,
+                        selectedIds = current.selectedIds.filter { it in ids }.toSet(),
+                        filter = StickerFilter.All,
+                    )
+                }
+                emit(
+                    when {
+                        outcome.remoteCount == 0 -> "当前账号没有已收藏的表情"
+                        outcome.failures.isEmpty() -> "已同步 ${outcome.stickers.size} 个表情"
+                        else -> "已同步 ${outcome.stickers.size} 个，${outcome.failures.size} 个下载失败"
+                    },
+                )
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (loginRequired: LoginRequiredException) {
+                _uiState.update {
+                    it.copy(
+                        sync = SyncUiState.Idle,
+                        session = SessionState.LoggedOut,
+                        showWeb = true,
+                    )
+                }
+                emit("登录状态已失效，请在网页中重新登录")
+            } catch (error: Exception) {
+                _uiState.update { it.copy(sync = SyncUiState.Idle) }
+                emit("同步失败：${error.toUserMessage()}")
+            }
+        }
+    }
+
+    fun exportSelected() {
+        val state = _uiState.value
+        if (state.isBusy) return
+        val selected = state.stickers.filter { it.id in state.selectedIds }
+        if (selected.isEmpty()) {
+            emit("请先勾选要保存的表情")
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(export = ExportUiState.Running(0, selected.size)) }
+            try {
+                val outcome = container.stickerExporter.export(selected) { done, total ->
+                    _uiState.update { it.copy(export = ExportUiState.Running(done, total)) }
+                }
+                val failedIds = outcome.failures.map { it.id }.toSet()
+                _uiState.update { current ->
+                    current.copy(
+                        export = ExportUiState.Idle,
+                        selectedIds = current.selectedIds.intersect(failedIds),
+                    )
+                }
+                emit(
+                    when {
+                        outcome.failures.isEmpty() -> "已保存 ${outcome.succeeded} 个表情到相册"
+                        outcome.succeeded == 0 -> "导出失败：${outcome.failures.first().reason}"
+                        else -> "已保存 ${outcome.succeeded} 个，${outcome.failures.size} 个失败"
+                    },
+                )
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                _uiState.update { it.copy(export = ExportUiState.Idle) }
+                emit("导出失败：${error.toUserMessage()}")
+            }
+        }
+    }
+
+    private fun scheduleAuthCheck(manual: Boolean) {
+        val current = _uiState.value
+        if (!manual && current.session == SessionState.LoggedIn) return
+        if (!manual && authJob?.isActive == true) return
+        authJob?.cancel()
+        authJob = viewModelScope.launch {
+            runAuthCheck(manual)
+        }
+    }
+
+    private suspend fun runAuthCheck(manual: Boolean) {
+        if (manual) _uiState.update { it.copy(loginBusy = true) }
+        try {
+            val loggedIn = container.authRepository.isLoggedIn()
+            if (loggedIn) {
+                _uiState.update {
+                    it.copy(
+                        session = SessionState.LoggedIn,
+                        showWeb = false,
+                        loginBusy = false,
+                    )
+                }
+                refreshLocal()
+                if (manual) emit("登录成功")
+            } else {
+                _uiState.update {
+                    it.copy(
+                        session = SessionState.LoggedOut,
+                        showWeb = true,
+                        loginBusy = false,
+                    )
+                }
+                if (manual) emit("尚未检测到登录，请完成登录后再试")
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            _uiState.update {
+                it.copy(
+                    loginBusy = false,
+                    session = if (it.session == SessionState.Preparing) SessionState.LoggedOut else it.session,
+                    showWeb = true,
+                )
+            }
+            if (manual) emit("检查登录状态失败：${error.toUserMessage()}")
+        }
+    }
+
+    private suspend fun refreshLocal() {
+        val local = runCatching { container.stickerRepository.loadLocal() }.getOrDefault(emptyList())
+        _uiState.update { it.copy(stickers = local) }
+    }
+
+    private fun isHomePageUrl(url: String): Boolean = runCatching {
+        val parsed = Uri.parse(url)
+        parsed.scheme == "https" && parsed.host == DouyinDefaults.HOME_HOST
+    }.getOrDefault(false)
+
+    private fun emit(message: String) {
+        _messages.trySend(message)
+    }
+
+    companion object {
+        fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+            initializer { AppViewModel(container) }
+        }
+    }
+}
