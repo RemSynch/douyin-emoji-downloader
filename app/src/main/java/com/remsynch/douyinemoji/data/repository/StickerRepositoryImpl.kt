@@ -1,6 +1,7 @@
 package com.remsynch.douyinemoji.data.repository
 
 import com.remsynch.douyinemoji.data.local.StickerStore
+import com.remsynch.douyinemoji.data.local.ExportLogStore
 import com.remsynch.douyinemoji.data.remote.DouyinStickerApi
 import com.remsynch.douyinemoji.data.remote.StickerDownloader
 import com.remsynch.douyinemoji.domain.model.DownloadFailure
@@ -13,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.io.File
@@ -23,6 +25,7 @@ class StickerRepositoryImpl(
     private val api: DouyinStickerApi,
     private val downloader: StickerDownloader,
     private val store: StickerStore,
+    private val syncLog: ExportLogStore,
     private val clock: () -> Long = System::currentTimeMillis,
     private val downloadConcurrency: Int = DEFAULT_CONCURRENCY,
 ) : StickerRepository {
@@ -48,6 +51,7 @@ class StickerRepositoryImpl(
             remoteCount += remote.size
             val downloaded = downloadPage(remote, previous, onStage)
             accumulated.addAll(downloaded.first)
+            withContext(Dispatchers.IO) { syncLog.recordSynced(downloaded.first, time = clock()) }
             failures.addAll(downloaded.second)
             // Keep the previous cache until every page has been fetched successfully.
             val loadedIds = accumulated.mapTo(HashSet()) { it.id }

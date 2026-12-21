@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,12 +37,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil.ImageLoader
+import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.remsynch.douyinemoji.domain.model.AnimatedOutputFormat
 import com.remsynch.douyinemoji.domain.model.Sticker
@@ -54,6 +59,7 @@ import com.remsynch.douyinemoji.ui.isBusy
 import com.remsynch.douyinemoji.ui.isExporting
 import com.remsynch.douyinemoji.ui.isSyncing
 import com.remsynch.douyinemoji.ui.visibleStickers
+import kotlinx.coroutines.delay
 
 private enum class ConfirmAction {
     ClearLocal,
@@ -66,18 +72,23 @@ fun HomeScreen(
     state: UiState,
     onSync: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenLog: () -> Unit,
     onCloseSettings: () -> Unit,
     onFilterChange: (StickerFilter) -> Unit,
     onToggleSelection: (String) -> Unit,
+    onSetSelection: (String, Boolean) -> Unit,
     onToggleSelectAll: () -> Unit,
     onExport: () -> Unit,
     onClearLocal: () -> Unit,
     onSwitchAccount: () -> Unit,
     onAnimatedFormatChange: (AnimatedOutputFormat) -> Unit,
+    onGifCompressionChange: (Boolean) -> Unit,
+    onGifTargetChange: (Int) -> Unit,
     imageModel: (Sticker) -> ImageRequest,
     imageLoader: ImageLoader,
 ) {
     var pendingConfirmation by remember { mutableStateOf<ConfirmAction?>(null) }
+    var showExportProgress by remember { mutableStateOf(false) }
     val visible = state.visibleStickers()
     val subtitle = when {
         state.isSyncing -> "正在同步收藏…"
@@ -99,6 +110,9 @@ fun HomeScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onOpenLog, enabled = !state.isExporting) {
+                        Icon(imageVector = Icons.Rounded.History, contentDescription = "同步与保存记录")
+                    }
                     IconButton(
                         onClick = onSync,
                         enabled = !state.isBusy,
@@ -124,7 +138,7 @@ fun HomeScreen(
             Column {
                 val sync = state.sync
                 if (sync is SyncUiState.Running) SyncProgressCard(sync = sync)
-                if (state.stickers.isNotEmpty()) HomeBottomBar(state = state, onExport = onExport)
+                if (state.stickers.isNotEmpty()) HomeBottomBar(state = state, onExport = onExport, onShowProgress = { showExportProgress = true })
             }
         },
         containerColor = MaterialTheme.colorScheme.background,
@@ -158,6 +172,7 @@ fun HomeScreen(
                     selectedIds = state.selectedIds,
                     exporting = state.isExporting,
                     onToggleSelection = onToggleSelection,
+                    onSetSelection = onSetSelection,
                     imageModel = imageModel,
                     imageLoader = imageLoader,
                 )
@@ -165,10 +180,47 @@ fun HomeScreen(
         }
     }
 
+    val runningExport = state.export as? ExportUiState.Running
+    if (showExportProgress && runningExport != null) {
+        var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
+        LaunchedEffect(Unit) { while (true) { now = android.os.SystemClock.elapsedRealtime(); delay(1000) } }
+        val progress = runningExport.progress
+        AlertDialog(
+            onDismissRequest = { showExportProgress = false },
+            title = { Text("导出进度 ${progress.done}/${progress.total}") },
+            text = {
+                Column {
+                    Text("成功 ${progress.succeeded} · 失败 ${progress.failed} · 已用 ${(now - progress.startedAtMs).coerceAtLeast(0) / 1000} 秒")
+                    Spacer(Modifier.size(12.dp))
+                    progress.active.forEach { item ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val sticker = state.stickers.firstOrNull { it.id == item.id }
+                            AsyncImage(model = sticker?.let { java.io.File(it.localPath) }, imageLoader = imageLoader,
+                                contentDescription = "正在导出的表情", contentScale = ContentScale.Crop, modifier = Modifier.size(44.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text("第 ${item.index} 张 · 原图 ${(item.sourceBytes + 1023) / 1024} KB", style = MaterialTheme.typography.bodyMedium)
+                                Text("${item.stage} · ${(now - item.startedAtMs).coerceAtLeast(0) / 1000} 秒", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        Spacer(Modifier.size(8.dp))
+                    }
+                    if (progress.active.isEmpty()) Text("正在准备…", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showExportProgress = false }) { Text("收起") } },
+        )
+    }
+    LaunchedEffect(runningExport) { if (runningExport == null) showExportProgress = false }
+
     if (state.settingsOpen) {
         SettingsSheet(
             format = state.animatedFormat,
             onFormatChange = onAnimatedFormatChange,
+            gifCompression = state.gifCompression,
+            gifTargetKb = state.gifTargetKb,
+            onGifCompressionChange = onGifCompressionChange,
+            onGifTargetChange = onGifTargetChange,
             onDismiss = onCloseSettings,
             onRequestClearLocal = {
                 pendingConfirmation = ConfirmAction.ClearLocal
@@ -392,6 +444,7 @@ private fun FilterEmptyState(filter: StickerFilter) {
 private fun HomeBottomBar(
     state: UiState,
     onExport: () -> Unit,
+    onShowProgress: () -> Unit,
 ) {
     val export = state.export
     Surface(
@@ -412,7 +465,7 @@ private fun HomeBottomBar(
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
-                    text = if (state.isExporting) "正在保存到相册…" else "保存位置：相册 / 抖音表情",
+                    text = if (export is ExportUiState.Running) "${export.progress.active.size} 张正在处理 · 点击查看详情" else "保存位置：相册 / 抖音表情",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -420,6 +473,9 @@ private fun HomeBottomBar(
                 )
             }
             Spacer(Modifier.width(12.dp))
+            if (export is ExportUiState.Running) {
+                TextButton(onClick = onShowProgress) { Text("详情") }
+            }
             Button(
                 onClick = onExport,
                 enabled = state.selectedIds.isNotEmpty() && !state.isExporting,
@@ -431,7 +487,7 @@ private fun HomeBottomBar(
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text("导出中 ${export.done}/${export.total}")
+                    Text("导出中 ${export.progress.done}/${export.progress.total}")
                 } else {
                     Text("保存到相册")
                 }

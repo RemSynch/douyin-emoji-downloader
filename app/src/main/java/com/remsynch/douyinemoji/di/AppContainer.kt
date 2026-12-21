@@ -2,6 +2,7 @@ package com.remsynch.douyinemoji.di
 
 import android.content.Context
 import com.remsynch.douyinemoji.data.local.StickerStore
+import com.remsynch.douyinemoji.data.local.ExportLogStore
 import com.remsynch.douyinemoji.data.preferences.AppPreferences
 import com.remsynch.douyinemoji.data.remote.DouyinStickerApi
 import com.remsynch.douyinemoji.data.remote.StickerApiParser
@@ -35,6 +36,7 @@ class AppContainer(
     }
 
     val preferences = AppPreferences(appContext)
+    val exportLog = ExportLogStore(appContext)
     val webSession = DouyinWebSession(context)
     private val stickerApi = DouyinStickerApi(webSession, StickerApiParser(json))
     val authRepository: AuthRepository = AuthRepositoryImpl(stickerApi)
@@ -50,6 +52,7 @@ class AppContainer(
                 .build(),
         ),
         store = StickerStore(appContext.filesDir, json),
+        syncLog = exportLog,
     )
 
     val stickerExporter: StickerExporter = StickerExporterImpl(
@@ -57,6 +60,7 @@ class AppContainer(
         converter = AnimatedStickerConverter(),
         mediaStore = MediaStoreExporter(appContext),
         preferences = preferences,
+        exportLog = exportLog,
     )
 
     fun destroy() {

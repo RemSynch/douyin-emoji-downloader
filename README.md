@@ -1,6 +1,6 @@
 # 抖表情收藏 · Douyin Emoji Downloader
 
-一个**不需要 root、不需要电脑抓包、不需要 Shizuku** 的 Android 应用：登录抖音网页版后，把当前账号收藏/自定义的表情包同步到本地，勾选后保存到系统相册。静态 WebP 转透明 PNG，动态 WebP 转 MP4 或 GIF，GIF/PNG/JPEG 原样保留。
+一个**不需要 root、不需要电脑抓包、不需要 Shizuku** 的 Android 应用：登录抖音网页版后，把当前账号收藏/自定义的表情包同步到本地，勾选后保存到系统相册。静态 WebP 转透明 PNG，动态 WebP 转 GIF 或 MP4，GIF 可按目标体积压缩。
 
 > 当前仓库提供完整可编译的 Android 工程、单元测试、CI 和 debug APK 构建产物路径。WebView 登录和相册写入依赖真机系统能力，真机测试清单见下文。
 
@@ -11,10 +11,14 @@
 - 应用内 WebView 打开抖音网页版，账号 Cookie 只保存在本机 WebView 中。
 - 通过抖音网页版收藏表情接口同步当前账号的收藏/自定义表情，逐页显示、后台翻页、去重、并发下载原图。同步期间可以选择和导出已加载的表情。
 - 网格预览，支持全部 / 动态 / 静态筛选、全选 / 取消全选、单张勾选。
+- 长按表情后向任意方向拖动可连续选择；从已选表情开始拖动可连续取消，靠近边缘时自动滚动。
+- 同步与保存记录可查看本地原图、相册保存路径和体积，支持只看压缩记录；更新前的保存记录无法补录，已同步原图从现有索引补录。
 - 导出到系统相册 `DCIM/抖音表情`：
-  - GIF、PNG、JPEG：原样保存。
+  - PNG、JPEG 原样保存；GIF 默认在超过目标体积时尝试压缩。
   - 静态 WebP：解码为带透明通道的 PNG。
-- 动态 WebP：解码合成动画帧后默认转 MP4，可在设置切换为 GIF（循环播放）。
+  - 动态 WebP：默认转为循环 GIF，可在设置切换为 MP4。
+- GIF 自动压缩默认开启，目标 900 KB（1 KB = 1024 字节），可以关闭或在设置中调整；压缩会逐步减少颜色和分辨率，无法达标时保存最小结果并提示。列表显示的是原图体积，导出体积可能不同。
+- 导出按设备资源使用 1–3 路并发，点击进度旁的“详情”可查看正在处理的表情、步骤和耗时。原始 GIF 小于目标时直接保存；动态 WebP 必须先转换成 GIF，再根据 GIF 的实际大小决定是否压缩。
 - 设置页：导出格式切换、清除本地缓存、退出登录并切换账号。
 - 无账号密码、Cookie 上传，所有请求和文件处理都在本机完成。
 
@@ -24,7 +28,7 @@
 
 ### 使用（给朋友）
 
-1. 安装 APK（`app/build/outputs/apk/debug/app-debug.apk`，或从 GitHub Actions 的 Artifacts 下载）。
+1. 安装与设备架构相符的 APK（`app/build/outputs/apk/debug/`，或从 GitHub Actions 的 Artifacts 下载）。大多数现代手机使用 `arm64-v8a`；32 位 ARM 设备使用 `armeabi-v7a`。
 2. 打开应用，在内置网页中登录抖音（手机号验证码 / 密码）。
 3. 登录成功后自动进入「我的收藏表情」，点「同步收藏表情」。
 4. 勾选表情，点「保存到相册」；到系统相册的「抖音表情」相册查看。
@@ -38,7 +42,8 @@
 ```bash
 export ANDROID_HOME=/path/to/android-sdk
 ./gradlew testDebugUnitTest lintDebug assembleDebug
-# 产物：app/build/outputs/apk/debug/app-debug.apk
+# 产物：app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+#       app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk
 ```
 
 未提交 `local.properties`，本地开发请通过 `ANDROID_HOME` 或自行创建 `local.properties`。
@@ -55,7 +60,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build-apk.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build-apk.ps1 -Version 1.2.3
 ```
 
-APK 输出到 `dist`，文件名包含版本和 Android versionCode。首次从项目默认版本 `1.0.0` 开始递增；每次成功打包都会递增 versionCode，手动指定版本后下次从该版本继续递增。版本记录保存在本机的 `.apk-version.json`，不提交到 Git；更换或删除这份记录会重置计数。构建失败不会更新记录。脚本使用 JDK 17 和 Android SDK，优先使用 `D:\000_env\android-build` 下的 Gradle 8.9，否则使用项目 Gradle Wrapper。该 APK 使用调试签名，正式发布需要另行配置签名。
+每次构建输出 `arm64-v8a` 和 `armeabi-v7a` 两个独立 APK 到 `dist`，文件名包含架构、版本和 Android versionCode，不生成混合架构包。两个 APK 的版本号相同；可使用 `adb shell getprop ro.product.cpu.abilist` 查看设备支持的架构。首次从项目默认版本 `1.0.0` 开始递增；每次成功打包都会递增 versionCode，手动指定版本后下次从该版本继续递增。版本记录保存在本机的 `.apk-version.json`，不提交到 Git；更换或删除这份记录会重置计数。构建失败不会更新记录。脚本使用 JDK 17 和 Android SDK，优先使用 `D:\000_env\android-build` 下的 Gradle 8.9，否则使用项目 Gradle Wrapper。APK 使用调试签名，正式发布需要另行配置签名。
 
 ---
 
@@ -108,7 +113,7 @@ AppViewModel 调用 AuthRepository → checkLogin()
                       │
                       ▼
            StickerExporterImpl
-           ├─ GIF/PNG/JPEG 原样
+           ├─ PNG/JPEG 原样，GIF 可压缩
            ├─ 静态 WebP → PNG（BitmapFactory）
            └─ 动态 WebP → MP4/GIF（Mobile-FFmpeg）
                       │
@@ -195,7 +200,7 @@ npm test
 - [ ] 首次启动：WebView 正常加载抖音网页版，可输入手机号验证码/密码登录。
 - [ ] 登录后：自动进入首页，标题显示账号表情数量。
 - [ ] 同步：翻页读取全部收藏，网格显示缩略图，动态 WebP 在网格里可预览动画（Coil GifDecoder）。
-- [ ] 导出：静态 WebP → PNG 保留透明；动态 WebP → MP4 可播放 / GIF 可循环；GIF/PNG/JPEG 原样保存。
+- [ ] 导出：静态 WebP → PNG 保留透明；动态 WebP → MP4 可播放 / GIF 可循环；关闭压缩后 GIF 原样保存，PNG/JPEG 原样保存。
 - [ ] 相册：文件出现在系统相册「抖音表情」中。
 - [ ] 权限：不申请存储权限，使用 MediaStore 分区存储（minSdk 29）。
 - [ ] 异常：未登录/登录过期/403/网络断开/接口返回异常时有可读提示。

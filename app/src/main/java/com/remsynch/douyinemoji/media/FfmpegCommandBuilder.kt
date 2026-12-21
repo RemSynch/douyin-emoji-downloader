@@ -4,6 +4,11 @@ import com.remsynch.douyinemoji.domain.model.AnimatedOutputFormat
 
 /** Pure command construction, kept free of Android APIs so it can be unit tested. */
 object FfmpegCommandBuilder {
+    fun optimizeGif(input: String, output: String, scale: String, colors: Int): String =
+        "-y -hide_banner -loglevel error -ignore_loop 1 -i ${quote(input)} -vsync vfr " +
+            "-filter_complex \"[0:v]scale=iw*$scale:ih*$scale:flags=lanczos,split[a][b];" +
+            "[a]palettegen=max_colors=$colors:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle\" " +
+            "-loop 0 ${quote(output)}"
     fun framesToMp4(manifest: String, output: String, fallback: Boolean = false): String {
         val encoder = if (fallback) "-c:v mpeg4 -q:v 3" else "-c:v libopenh264 -b:v 1500k"
         return "-y -hide_banner -loglevel error -f concat -safe 0 -i ${quote(manifest)} -vsync vfr " +

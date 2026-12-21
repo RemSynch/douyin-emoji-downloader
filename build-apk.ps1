@@ -44,8 +44,11 @@ try {
         $env:JAVA_TOOL_OPTIONS = "$env:JAVA_TOOL_OPTIONS -Djdk.net.unixdomain.tmpdir=C:\Windows\Temp".Trim()
     }
 
-    $output = Join-Path $dist "douyin-emoji-v$Version-code$code-debug.apk"
-    if (Test-Path -LiteralPath $output) { throw "Output already exists: $output" }
+    $architectures = @('arm64-v8a', 'armeabi-v7a')
+    foreach ($abi in $architectures) {
+        $output = Join-Path $dist "douyin-emoji-v$Version-code$code-$abi-debug.apk"
+        if (Test-Path -LiteralPath $output) { throw "Output already exists: $output" }
+    }
     $localGradle = 'D:\000_env\android-build\gradle-8.9\bin\gradle.bat'
     $gradle = if (Test-Path -LiteralPath $localGradle) { $localGradle } else { Join-Path $root 'gradlew.bat' }
     Write-Host "Building version $Version (versionCode $code)..."
@@ -55,12 +58,25 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Gradle failed with exit code $LASTEXITCODE." }
     } finally { Pop-Location }
 
-    $apk = Join-Path $root 'app\build\outputs\apk\debug\app-debug.apk'
-    if (-not (Test-Path -LiteralPath $apk)) { throw 'Gradle did not produce the expected APK.' }
+    $apkDir = Join-Path $root 'app\build\outputs\apk\debug'
+    $metadata = Get-Content -LiteralPath (Join-Path $apkDir 'output-metadata.json') -Raw | ConvertFrom-Json
+    $outputs = @{}
+    foreach ($abi in $architectures) {
+        $matchingElements = @($metadata.elements | Where-Object { @($_.filters | Where-Object { $_.filterType -eq 'ABI' -and $_.value -eq $abi }).Count -eq 1 })
+        if ($matchingElements.Count -ne 1 -or $matchingElements[0].versionCode -ne $code -or $matchingElements[0].versionName -ne $Version) {
+            throw "Missing or invalid build metadata for $abi."
+        }
+        $apk = Join-Path $apkDir $matchingElements[0].outputFile
+        if (-not (Test-Path -LiteralPath $apk)) { throw "Gradle did not produce the expected APK for $abi." }
+        $outputs[$abi] = $apk
+    }
     New-Item -ItemType Directory -Force -Path $dist | Out-Null
-    Copy-Item -LiteralPath $apk -Destination $output
+    foreach ($abi in $architectures) {
+        $output = Join-Path $dist "douyin-emoji-v$Version-code$code-$abi-debug.apk"
+        Copy-Item -LiteralPath $outputs[$abi] -Destination $output
+        Write-Host "APK ($abi): $output"
+    }
     @{ versionName = $Version; versionCode = $code } | ConvertTo-Json | Set-Content -LiteralPath $statePath -Encoding UTF8
-    Write-Host "`nAPK: $output"
     Write-Host "Version: $Version; versionCode: $code"
 } catch {
     Write-Error $_

@@ -19,10 +19,37 @@ import java.io.File
  * IO dispatcher; the exporter does exactly that.
  */
 class AnimatedStickerConverter {
+    /** Keeps the smallest valid result, including the original, if the target cannot be met. */
+    fun optimizeGif(file: File, targetBytes: Long, onStage: (String) -> Unit = {}): Boolean {
+        if (file.length() < targetBytes) return true
+        val candidate = File(file.parentFile, "${file.nameWithoutExtension}-candidate.gif")
+        val best = File(file.parentFile, "${file.nameWithoutExtension}-best.gif")
+        try {
+            var bestSize = file.length()
+            val levels = listOf("1.0" to 128, "1.0" to 64, "0.8" to 64, "0.65" to 48, "0.5" to 32, "0.4" to 32)
+            for ((index, level) in levels.withIndex()) {
+                val (scale, colors) = level
+                onStage("压缩尝试 ${index + 1}/${levels.size}")
+                val error = execute(FfmpegCommandBuilder.optimizeGif(file.absolutePath, candidate.absolutePath, scale, colors), candidate)
+                if (error == null && candidate.length() < bestSize) {
+                    candidate.copyTo(best, overwrite = true)
+                    bestSize = best.length()
+                    if (bestSize < targetBytes) break
+                }
+            }
+            if (best.isFile) best.copyTo(file, overwrite = true)
+            return file.length() < targetBytes
+        } finally {
+            candidate.delete()
+            best.delete()
+        }
+    }
+
     fun convertAnimated(
         input: File,
         output: File,
         format: AnimatedOutputFormat,
+        onStage: (String) -> Unit = {},
     ) {
         if (!input.isFile) {
             throw StickerExportException("本地表情文件不存在")
@@ -31,9 +58,11 @@ class AnimatedStickerConverter {
         val parent = output.absoluteFile.parentFile ?: throw StickerExportException("输出目录无效")
         val frameDir = java.nio.file.Files.createTempDirectory(parent.toPath(), "webp-frames-").toFile()
         try {
+        onStage("解码动画帧")
         decodeFrames(input, frameDir)
         val inputPath = File(frameDir, "frames.ffconcat").absolutePath
         val outputPath = output.absolutePath
+        onStage(if (format == AnimatedOutputFormat.GIF) "生成 GIF" else "生成 MP4")
         val error = when (format) {
             AnimatedOutputFormat.MP4 -> {
                 val primaryError = execute(FfmpegCommandBuilder.framesToMp4(inputPath, outputPath), output)
@@ -63,7 +92,9 @@ class AnimatedStickerConverter {
 
     /** Decode and composite WebP frames, including partial frames and disposal. */
     private fun decodeFrames(input: File, dir: File) {
-        NativeLoader.initIfUninitialized(SystemDelegate())
+        synchronized(NativeLoader::class.java) {
+            if (!NativeLoader.isInitialized()) NativeLoader.init(SystemDelegate())
+        }
         val image = WebPImage.createFromByteArray(input.readBytes(), null)
         try {
             val width = image.width
@@ -127,17 +158,24 @@ class AnimatedStickerConverter {
     private fun execute(command: String, output: File): String? {
         output.delete()
         val returnCode = try {
-            FFmpeg.execute(command)
+            // The synchronous API uses one shared execution ID; the async API gives
+            // every concurrent command its own ID and callback result.
+            val finished = java.util.concurrent.CountDownLatch(1)
+            val result = java.util.concurrent.atomic.AtomicInteger(-1)
+            val executionId = FFmpeg.executeAsync(command) { _, code -> result.set(code); finished.countDown() }
+            try { finished.await() } catch (interrupted: InterruptedException) {
+                FFmpeg.cancel(executionId)
+                Thread.currentThread().interrupt()
+                throw interrupted
+            }
+            result.get()
         } catch (error: Throwable) {
             return error.message?.takeIf { it.isNotBlank() } ?: "无法启动 FFmpeg 转码"
         }
         if (returnCode != Config.RETURN_CODE_SUCCESS || !output.isFile || output.length() <= 0L) {
             output.delete()
-            return Config.getLastCommandOutput()
-                ?.trim()
-                ?.takeLast(300)
-                ?.takeIf { it.isNotBlank() }
-                ?: "FFmpeg 返回码 $returnCode"
+            // Mobile-FFmpeg's global last-output buffer mixes concurrent jobs.
+            return "FFmpeg 返回码 $returnCode"
         }
         return null
     }

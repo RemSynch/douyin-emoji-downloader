@@ -15,6 +15,33 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class AnimatedStickerConverterTest {
     @Test
+    fun optimizedGifKeepsAnimationAndHandlesUnreachableTarget() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val dir = File(instrumentation.targetContext.cacheDir, "gif-compression-test").apply { mkdirs() }
+        try {
+            val input = File(dir, "noise.webp")
+            instrumentation.context.assets.open("noisy-test.webp").use { source -> input.outputStream().use { source.copyTo(it) } }
+            val gif = File(dir, "noise.gif")
+            val converter = AnimatedStickerConverter()
+            converter.convertAnimated(input, gif, AnimatedOutputFormat.GIF)
+            val original = gif.readBytes()
+            assertTrue(converter.optimizeGif(gif, original.size.toLong() + 1))
+            assertArrayEquals("GIF already below target should be unchanged", original, gif.readBytes())
+            assertTrue("A GIF exactly at the limit should be reduced", converter.optimizeGif(gif, original.size.toLong()))
+            assertTrue(gif.length() < original.size)
+            val originalDuration = Movie.decodeFile(gif.absolutePath).duration()
+            assertTrue("Expected to reach 50 KiB", converter.optimizeGif(gif, 50 * 1024L))
+            assertTrue(gif.length() <= 50 * 1024L)
+            val optimized = Movie.decodeFile(gif.absolutePath)
+            assertNotNull(optimized)
+            assertTrue("Duration should be preserved", kotlin.math.abs(optimized.duration() - originalDuration) <= 100)
+            val lengthBefore = gif.length()
+            assertFalse("One byte target is impossible", converter.optimizeGif(gif, 1L))
+            assertTrue("Best effort must not increase size", gif.length() <= lengthBefore)
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test
     fun animatedWebpExportsMovingMp4AndGif() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val dir = File(instrumentation.targetContext.cacheDir, "converter-test").apply { mkdirs() }

@@ -16,6 +16,7 @@ import com.remsynch.douyinemoji.domain.model.AnimatedOutputFormat
 import com.remsynch.douyinemoji.domain.model.Sticker
 import com.remsynch.douyinemoji.domain.model.StickerFilter
 import com.remsynch.douyinemoji.domain.model.SyncStage
+import com.remsynch.douyinemoji.domain.model.ExportProgress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -29,6 +30,7 @@ import kotlinx.coroutines.launch
 class AppViewModel(
     private val container: AppContainer,
 ) : ViewModel() {
+    val exportLog get() = container.exportLog
 
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
@@ -45,6 +47,8 @@ class AppViewModel(
                 _uiState.update { it.copy(animatedFormat = format) }
             }
         }
+        viewModelScope.launch { container.preferences.gifCompression.collect { value -> _uiState.update { it.copy(gifCompression = value) } } }
+        viewModelScope.launch { container.preferences.gifTargetKb.collect { value -> _uiState.update { it.copy(gifTargetKb = value) } } }
         viewModelScope.launch {
             val local = runCatching { container.stickerRepository.loadLocal() }.getOrDefault(emptyList())
             _uiState.update { it.copy(stickers = local) }
@@ -112,6 +116,9 @@ class AppViewModel(
         container.preferences.setAnimatedFormat(format)
     }
 
+    fun setGifCompression(enabled: Boolean) = container.preferences.setGifCompression(enabled)
+    fun setGifTargetKb(kb: Int) = container.preferences.setGifTargetKb(kb)
+
     fun setFilter(filter: StickerFilter) {
         _uiState.update { it.copy(filter = filter) }
     }
@@ -122,6 +129,11 @@ class AppViewModel(
             val next = if (id in state.selectedIds) state.selectedIds - id else state.selectedIds + id
             state.copy(selectedIds = next)
         }
+    }
+
+    fun setSelection(id: String, selected: Boolean) {
+        if (_uiState.value.isExporting) return
+        _uiState.update { state -> state.copy(selectedIds = if (selected) state.selectedIds + id else state.selectedIds - id) }
     }
 
     fun toggleSelectAllVisible() {
@@ -224,10 +236,10 @@ class AppViewModel(
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(export = ExportUiState.Running(0, selected.size)) }
+            _uiState.update { it.copy(export = ExportUiState.Running(ExportProgress(0, selected.size, 0, 0, android.os.SystemClock.elapsedRealtime(), emptyList()))) }
             try {
-                val outcome = container.stickerExporter.export(selected) { done, total ->
-                    _uiState.update { it.copy(export = ExportUiState.Running(done, total)) }
+                val outcome = container.stickerExporter.export(selected) { progress ->
+                    _uiState.update { it.copy(export = ExportUiState.Running(progress)) }
                 }
                 val failedIds = outcome.failures.map { it.id }.toSet()
                 _uiState.update { current ->
@@ -238,11 +250,13 @@ class AppViewModel(
                 }
                 emit(
                     when {
+                        outcome.failures.isEmpty() && outcome.oversizedCount > 0 -> "已保存 ${outcome.succeeded} 个，${outcome.oversizedCount} 个 GIF 超过 ${container.preferences.gifTargetKb.value} KB，最大 ${(outcome.largestOversizedBytes + 1023) / 1024} KB"
                         outcome.failures.isEmpty() -> "已保存 ${outcome.succeeded} 个表情到相册"
                         outcome.succeeded == 0 -> "导出失败：${outcome.failures.first().reason}"
-                        else -> "已保存 ${outcome.succeeded} 个，${outcome.failures.size} 个失败"
+                        else -> "已保存 ${outcome.succeeded} 个，${outcome.failures.size} 个失败；${outcome.oversizedCount} 个 GIF 超过目标大小"
                     },
                 )
+                if (outcome.logFailures > 0) emit("${outcome.logFailures} 条保存记录写入失败，图片已保存")
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {

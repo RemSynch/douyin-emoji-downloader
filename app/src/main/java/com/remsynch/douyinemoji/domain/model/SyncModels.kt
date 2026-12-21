@@ -33,7 +33,27 @@ data class ExportFailure(
     val reason: String,
 )
 
+data class ExportItemProgress(
+    val index: Int,
+    val id: String,
+    val sourceBytes: Long,
+    val stage: String,
+    val startedAtMs: Long,
+)
+
+data class ExportProgress(
+    val done: Int,
+    val total: Int,
+    val succeeded: Int,
+    val failed: Int,
+    val startedAtMs: Long,
+    val active: List<ExportItemProgress>,
+)
+
 data class ExportOutcome(
     val succeeded: Int,
     val failures: List<ExportFailure>,
+    val oversizedCount: Int = 0,
+    val largestOversizedBytes: Long = 0,
+    val logFailures: Int = 0,
 )

@@ -4,6 +4,7 @@ import com.remsynch.douyinemoji.domain.model.AnimatedOutputFormat
 import com.remsynch.douyinemoji.domain.model.Sticker
 import com.remsynch.douyinemoji.domain.model.StickerFilter
 import com.remsynch.douyinemoji.domain.model.SyncStage
+import com.remsynch.douyinemoji.domain.model.ExportProgress
 
 enum class SessionState {
     Preparing,
@@ -20,7 +21,7 @@ sealed interface SyncUiState {
 sealed interface ExportUiState {
     data object Idle : ExportUiState
 
-    data class Running(val done: Int, val total: Int) : ExportUiState
+    data class Running(val progress: ExportProgress) : ExportUiState
 }
 
 data class UiState(
@@ -32,7 +33,9 @@ data class UiState(
     val filter: StickerFilter = StickerFilter.All,
     val sync: SyncUiState = SyncUiState.Idle,
     val export: ExportUiState = ExportUiState.Idle,
-    val animatedFormat: AnimatedOutputFormat = AnimatedOutputFormat.MP4,
+    val animatedFormat: AnimatedOutputFormat = AnimatedOutputFormat.GIF,
+    val gifCompression: Boolean = true,
+    val gifTargetKb: Int = 900,
     val settingsOpen: Boolean = false,
 )
 

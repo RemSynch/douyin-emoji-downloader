@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -20,9 +23,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.remsynch.douyinemoji.BuildConfig
 import com.remsynch.douyinemoji.domain.model.AnimatedOutputFormat
@@ -32,11 +44,17 @@ import com.remsynch.douyinemoji.domain.model.AnimatedOutputFormat
 fun SettingsSheet(
     format: AnimatedOutputFormat,
     onFormatChange: (AnimatedOutputFormat) -> Unit,
+    gifCompression: Boolean,
+    gifTargetKb: Int,
+    onGifCompressionChange: (Boolean) -> Unit,
+    onGifTargetChange: (Int) -> Unit,
     onDismiss: () -> Unit,
     onRequestClearLocal: () -> Unit,
     onRequestSwitchAccount: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var targetText by rememberSaveable(gifTargetKb) { mutableStateOf(gifTargetKb.toString()) }
+    val targetValue = targetText.toIntOrNull()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -44,6 +62,7 @@ fun SettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
@@ -63,24 +82,44 @@ fun SettingsSheet(
                 FilterChip(
                     selected = format == AnimatedOutputFormat.MP4,
                     onClick = { onFormatChange(AnimatedOutputFormat.MP4) },
-                    label = { Text("MP4（推荐）") },
+                    label = { Text("MP4") },
                 )
                 FilterChip(
                     selected = format == AnimatedOutputFormat.GIF,
                     onClick = { onFormatChange(AnimatedOutputFormat.GIF) },
-                    label = { Text("GIF（循环）") },
+                    label = { Text("GIF（推荐）") },
                 )
             }
             Spacer(Modifier.size(6.dp))
             Text(
                 text = if (format == AnimatedOutputFormat.MP4) {
-                    "MP4 在所有系统相册里都能直接播放，适合作为默认选择。"
+                    "MP4 适合视频播放；需要在微信中作为动图使用时请选择 GIF。"
                 } else {
-                    "GIF 会无限循环，但文件更大、颜色表现略弱于 MP4。"
+                    "GIF 会无限循环；压缩可能降低色彩或分辨率。"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("自动压缩 GIF", modifier = Modifier.weight(1f))
+                Switch(checked = gifCompression, onCheckedChange = onGifCompressionChange)
+            }
+            if (gifCompression) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = targetText,
+                        onValueChange = { targetText = it.filter(Char::isDigit).take(5) },
+                        label = { Text("目标大小（KB）") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = targetValue == null || targetValue !in 50..10000,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { targetValue?.let(onGifTargetChange) }, enabled = targetValue != null && targetValue in 50..10000 && targetValue != gifTargetKb) { Text("保存") }
+                }
+                Text("范围 50–10000 KB；列表显示原图大小。无法达到目标时保存最小结果并提示。", style = MaterialTheme.typography.bodySmall)
+            }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 

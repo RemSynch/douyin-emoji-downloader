@@ -23,6 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +38,7 @@ import coil.decode.GifDecoder
 import coil.request.ImageRequest
 import com.remsynch.douyinemoji.data.web.DouyinWebSession
 import com.remsynch.douyinemoji.ui.home.HomeScreen
+import com.remsynch.douyinemoji.ui.home.SyncLogScreen
 import com.remsynch.douyinemoji.ui.login.LoginOverlay
 
 @Composable
@@ -44,6 +47,7 @@ fun DouyinEmojiApp(
     webSession: DouyinWebSession,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var showLog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -97,18 +101,24 @@ fun DouyinEmojiApp(
 
             state.session == SessionState.Preparing -> PreparingScreen()
 
+            showLog -> SyncLogScreen(state.stickers, viewModel.exportLog, imageLoader) { showLog = false }
+
             else -> HomeScreen(
                 state = state,
                 onSync = viewModel::sync,
                 onOpenSettings = viewModel::openSettings,
+                onOpenLog = { showLog = true },
                 onCloseSettings = viewModel::closeSettings,
                 onFilterChange = viewModel::setFilter,
                 onToggleSelection = viewModel::toggleSelection,
+                onSetSelection = viewModel::setSelection,
                 onToggleSelectAll = viewModel::toggleSelectAllVisible,
                 onExport = viewModel::exportSelected,
                 onClearLocal = viewModel::clearLocalData,
                 onSwitchAccount = viewModel::switchAccount,
                 onAnimatedFormatChange = viewModel::setAnimatedFormat,
+                onGifCompressionChange = viewModel::setGifCompression,
+                onGifTargetChange = viewModel::setGifTargetKb,
                 imageModel = { sticker ->
                     ImageRequest.Builder(context)
                         .data(java.io.File(sticker.localPath))
