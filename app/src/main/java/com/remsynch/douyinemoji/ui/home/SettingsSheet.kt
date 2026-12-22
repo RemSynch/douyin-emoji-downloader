@@ -95,7 +95,7 @@ fun SettingsSheet(
                 text = if (format == AnimatedOutputFormat.MP4) {
                     "MP4 适合视频播放；需要在微信中作为动图使用时请选择 GIF。"
                 } else {
-                    "GIF 会无限循环；压缩可能降低色彩或分辨率。"
+                    "GIF 会无限循环；压缩保持原尺寸，优先保留帧数，结合 Gifsicle 优化和调色，仍超标时抽帧，动画可能不够流畅。未达标时保留体积最小的版本。"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -118,7 +118,7 @@ fun SettingsSheet(
                     )
                     TextButton(onClick = { targetValue?.let(onGifTargetChange) }, enabled = targetValue != null && targetValue in 50..10000 && targetValue != gifTargetKb) { Text("保存") }
                 }
-                Text("范围 50–10000 KB；列表显示原图大小。无法达到目标时保存最小结果并提示。", style = MaterialTheme.typography.bodySmall)
+                Text("默认 975 KB（998400 字节），范围 50–10000 KB；列表显示原图大小。无法达到目标时保存最小结果并提示。", style = MaterialTheme.typography.bodySmall)
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))

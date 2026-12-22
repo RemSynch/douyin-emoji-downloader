@@ -45,3 +45,9 @@ Apache License 2.0。
 ## 其他
 
 本仓库不包含 Douyin 的官方代码、Cookie 或账号凭据，也不包含由 Douyin 提供的 SDK。接口路径和参数来自公开社区逆向实现和页面行为观察，属于非公开接口。
+
+## Gifsicle 1.100
+
+- 上游 https://www.lcdf.org/gifsicle/ ，Copyright 1997–2026 Eddie Kohler 及其他贡献者。
+- GPL v2。APK 的 assets/gifsicle/ 目录附有许可证 COPYING、完整上游源码 gifsicle-1.100.tgz 和 Android 构建脚本 build.py。
+- 应用通过独立进程调用 libgifsicle.so。使用 Python 3.12 和 Android NDK r27c 重新构建两个 ARM 版本的命令为 `python app/src/main/assets/gifsicle/build.py <NDK目录>`。在项目源码中执行后重新打包 APK。

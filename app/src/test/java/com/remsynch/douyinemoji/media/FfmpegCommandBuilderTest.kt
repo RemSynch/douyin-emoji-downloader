@@ -6,6 +6,32 @@ import org.junit.Test
 
 class FfmpegCommandBuilderTest {
     @Test
+    fun webpRetriesUseOriginalFramesAndCentisecondClock() {
+        val cmd = FfmpegCommandBuilder.optimizeGif("in.ffconcat", "out.gif", 96, GifTiming(36, 3), 20, true)
+        assertTrue("-f concat" in cmd && "settb=1/100,setpts=round(PTS/4),select=" in cmd)
+        assertTrue("-enc_time_base 1:100" in cmd && "-final_delay 3" in cmd)
+        assertTrue("max_colors=96" in cmd && "scale=" !in cmd)
+    }
+
+    @Test
+    fun samplingPreservesTimestampsAndLastDelay() {
+        val cmd = FfmpegCommandBuilder.optimizeGif("a.gif", "b.gif", 32, GifTiming(48, 7), 17)
+        assertTrue("select=lt(mod(n*16\\,47)\\,16)" in cmd)
+        assertTrue("-final_delay 7" in cmd && "setpts" !in cmd && "scale=" !in cmd)
+    }
+
+    @Test
+    fun gifEncodingKeepsCanvasAndLimitsDithering() {
+        for (cmd in listOf(
+            FfmpegCommandBuilder.framesToGif("frames.ffconcat", "out.gif"),
+            FfmpegCommandBuilder.optimizeGif("in.gif", "out.gif", 32),
+        )) {
+            assertTrue("scale=" !in cmd && "crop=" !in cmd)
+            assertTrue("paletteuse=dither=none:diff_mode=rectangle" in cmd)
+        }
+    }
+
+    @Test
     fun `builds mp4 command with even dimensions`() {
         val command = FfmpegCommandBuilder.commandFor(
             inputPath = "/data/user/0/app/cache/in.webp",

@@ -15,6 +15,50 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class AnimatedStickerConverterTest {
     @Test
+    fun nativeEncoderRunsAndPreservesCanvas() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val context = inst.targetContext
+        val nativeDir = context.applicationInfo.nativeLibraryDir
+        val dir = java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(), "native-gif").toFile()
+        try {
+            val webp = File(dir, "input.webp")
+            inst.context.assets.open("noisy-test.webp").use { source -> webp.outputStream().use { source.copyTo(it) } }
+            val gif = File(dir, "test.gif")
+            val converter = AnimatedStickerConverter(nativeDir)
+            val stages = mutableListOf<String>()
+            val initial = converter.convertAnimated(webp, gif, AnimatedOutputFormat.GIF, { stages.add(it) }, 90000L)
+            assertTrue(initial!! > gif.length())
+            assertTrue(gif.length() < 90000)
+            assertTrue(stages.toString(), stages.any { it.contains("Gifsicle 优化") } && stages.none { it.contains("不可用") })
+            val timing = GifTiming.read(gif)!!
+            assertEquals(96, timing.width)
+            assertEquals(96, timing.height)
+            assertEquals(8, timing.frames)
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test
+    fun benchmarkSyncedFilesWhenRequested() {
+        val ranks = InstrumentationRegistry.getArguments().getString("ranks") ?: return
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val files = File(context.filesDir, "stickers").listFiles()!!.filter { it.extension == "webp" }.sortedByDescending { it.length() }
+        val converter = AnimatedStickerConverter(context.applicationInfo.nativeLibraryDir)
+        val gif = File.createTempFile("bench", ".gif", context.cacheDir)
+        try {
+            for (rank in ranks.split(",")) {
+                val file = files[rank.toInt()]
+                val stages = mutableListOf<String>()
+                val before = converter.convertAnimated(file, gif, AnimatedOutputFormat.GIF, { stages.add(it) }, 998400L)
+                val timing = GifTiming.read(gif)!!
+                android.util.Log.i("GifBench", "$rank $before ${gif.length()} $timing $stages")
+                assertTrue(gif.length() < 998400L)
+                assertTrue(timing.frames >= 2)
+                assertFalse(stages.any { it.contains("不可用") })
+            }
+        } finally { gif.delete() }
+    }
+
+    @Test
     fun optimizedGifKeepsAnimationAndHandlesUnreachableTarget() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val dir = File(instrumentation.targetContext.cacheDir, "gif-compression-test").apply { mkdirs() }
@@ -29,14 +73,20 @@ class AnimatedStickerConverterTest {
             assertArrayEquals("GIF already below target should be unchanged", original, gif.readBytes())
             assertTrue("A GIF exactly at the limit should be reduced", converter.optimizeGif(gif, original.size.toLong()))
             assertTrue(gif.length() < original.size)
-            val originalDuration = Movie.decodeFile(gif.absolutePath).duration()
-            assertTrue("Expected to reach 50 KiB", converter.optimizeGif(gif, 50 * 1024L))
-            assertTrue(gif.length() <= 50 * 1024L)
+            val originalDuration = Movie.decodeByteArray(original, 0, original.size).duration()
+            val reached = converter.optimizeGif(gif, 50 * 1024L)
+            assertEquals(gif.length() < 50 * 1024L, reached)
             val optimized = Movie.decodeFile(gif.absolutePath)
-            assertNotNull(optimized)
+            assertEquals(96, optimized.width())
+            assertEquals(96, optimized.height())
             assertTrue("Duration should be preserved", kotlin.math.abs(optimized.duration() - originalDuration) <= 100)
             val lengthBefore = gif.length()
             assertFalse("One byte target is impossible", converter.optimizeGif(gif, 1L))
+            val smallest = Movie.decodeFile(gif.absolutePath)
+            assertTrue(GifTiming.read(gif)!!.frames in 3..7)
+            assertTrue(kotlin.math.abs(smallest.duration() - originalDuration) <= 100)
+            assertEquals(96, smallest.width())
+            assertEquals(96, smallest.height())
             assertTrue("Best effort must not increase size", gif.length() <= lengthBefore)
         } finally { dir.deleteRecursively() }
     }

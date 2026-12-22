@@ -17,7 +17,7 @@
   - PNG、JPEG 原样保存；GIF 默认在超过目标体积时尝试压缩。
   - 静态 WebP：解码为带透明通道的 PNG。
   - 动态 WebP：默认转为循环 GIF，可在设置切换为 MP4。
-- GIF 自动压缩默认开启，目标 900 KB（1 KB = 1024 字节），可以关闭或在设置中调整；压缩会逐步减少颜色和分辨率，无法达标时保存最小结果并提示。列表显示的是原图体积，导出体积可能不同。
+- GIF 自动压缩默认开启，目标 975 KB（1 KB = 1024 字节），可以关闭或在设置中调整；压缩会保持原始宽高，优先保留完整帧序列，结合 Gifsicle 1.100 和多档调色板压缩。WebP 每次尝试都从解码后的 PNG 帧编码。仍超标时按体积抽帧并保留首尾时间点，可能出现色带和卡顿，无法达标时保存最小结果并提示。列表显示的是原图体积，导出体积可能不同。
 - 导出按设备资源使用 1–3 路并发，点击进度旁的“详情”可查看正在处理的表情、步骤和耗时。原始 GIF 小于目标时直接保存；动态 WebP 必须先转换成 GIF，再根据 GIF 的实际大小决定是否压缩。
 - 设置页：导出格式切换、清除本地缓存、退出登录并切换账号。
 - 无账号密码、Cookie 上传，所有请求和文件处理都在本机完成。
@@ -115,7 +115,7 @@ AppViewModel 调用 AuthRepository → checkLogin()
            StickerExporterImpl
            ├─ PNG/JPEG 原样，GIF 可压缩
            ├─ 静态 WebP → PNG（BitmapFactory）
-           └─ 动态 WebP → MP4/GIF（Mobile-FFmpeg）
+           └─ 动态 WebP → MP4/GIF（Mobile-FFmpeg，GIF 可使用 Gifsicle 优化）
                       │
                       ▼
            MediaStore → DCIM/抖音表情

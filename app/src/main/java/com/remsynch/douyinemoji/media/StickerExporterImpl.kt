@@ -142,15 +142,14 @@ class StickerExporterImpl(
             val format = preferences.animatedFormat.value
             val extension = if (format == AnimatedOutputFormat.MP4) "mp4" else "gif"
             val tempOutput = File(tempDir, "${hashId(sticker.id)}.$extension")
-            converter.convertAnimated(input, tempOutput, format, onStage)
+            val limit = if (format == AnimatedOutputFormat.GIF && preferences.gifCompression.value) targetBytes() else null
             try {
-                val beforeCompression = tempOutput.length()
-                val exceeded = format == AnimatedOutputFormat.GIF && preferences.gifCompression.value &&
-                    !converter.optimizeGif(tempOutput, targetBytes(), onStage)
+                val beforeCompression = converter.convertAnimated(input, tempOutput, format, onStage, limit)
+                val exceeded = limit != null && tempOutput.length() >= limit
                 onStage("保存到相册")
                 saveTracked(sticker, tempOutput.readBytes(), extension,
                     if (format == AnimatedOutputFormat.MP4) "video/mp4" else "image/gif",
-                    if (format == AnimatedOutputFormat.GIF && preferences.gifCompression.value && beforeCompression >= targetBytes()) beforeCompression else null)
+                    beforeCompression?.takeIf { limit != null && it >= limit })
                 return if (exceeded) tempOutput.length() else null
             } finally {
                 tempOutput.delete()

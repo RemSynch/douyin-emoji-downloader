@@ -57,7 +57,7 @@ class AppContainer(
 
     val stickerExporter: StickerExporter = StickerExporterImpl(
         context = appContext,
-        converter = AnimatedStickerConverter(),
+        converter = AnimatedStickerConverter(appContext.applicationInfo.nativeLibraryDir),
         mediaStore = MediaStoreExporter(appContext),
         preferences = preferences,
         exportLog = exportLog,

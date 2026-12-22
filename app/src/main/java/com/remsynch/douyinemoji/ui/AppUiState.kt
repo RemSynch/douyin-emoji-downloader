@@ -35,7 +35,7 @@ data class UiState(
     val export: ExportUiState = ExportUiState.Idle,
     val animatedFormat: AnimatedOutputFormat = AnimatedOutputFormat.GIF,
     val gifCompression: Boolean = true,
-    val gifTargetKb: Int = 900,
+    val gifTargetKb: Int = 975,
     val settingsOpen: Boolean = false,
 )
 

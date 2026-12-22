@@ -58,6 +58,8 @@ android {
     }
 
     packaging {
+        // PackageManager extracts the standalone PIE into the read-only native library directory.
+        jniLibs.useLegacyPackaging = true
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
