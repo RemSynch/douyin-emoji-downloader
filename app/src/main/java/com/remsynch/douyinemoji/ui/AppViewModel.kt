@@ -301,6 +301,7 @@ class AppViewModel(
                     )
                 }
                 if (manual) emit("尚未检测到登录，请完成登录后再试")
+                else container.webSession.promptLogin()
             }
         } catch (cancel: CancellationException) {
             throw cancel

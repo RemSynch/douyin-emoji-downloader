@@ -130,6 +130,32 @@ class DouyinWebSession(
         CookieManager.getInstance().flush()
     }
 
+    /** Only open the header entry once per document, even if auth is checked again. */
+    fun promptLogin() {
+        if (!isHomeOrigin(webView.url)) return
+        webView.evaluateJavascript(
+            """
+            (() => {
+                if (location.origin !== 'https://www.douyin.com' || window.__emojiLoginPrompted) return;
+                window.__emojiLoginPrompted = true;
+                // The hidden WebView starts at 1 dp and the header may hydrate later.
+                let retries = 20;
+                function tryOpen() {
+                    if (document.querySelector('[id^="douyin_login_comp_"]')) return;
+                    const button = Array.from(document.querySelectorAll('header button')).find(
+                        el => el.innerText.trim() === '登录' && el.offsetWidth &&
+                            !el.disabled && el.getAttribute('aria-disabled') !== 'true'
+                    );
+                    if (!document.hidden && button) button.click();
+                    else if (retries-- > 0) setTimeout(tryOpen, 300);
+                }
+                requestAnimationFrame(tryOpen);
+            })();
+            """.trimIndent(),
+            null,
+        )
+    }
+
     fun webCanGoBack(): Boolean = webView.canGoBack()
 
     fun webGoBack() {
