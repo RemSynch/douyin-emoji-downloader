@@ -1,17 +1,24 @@
 name: Android CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -22,11 +29,12 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Install Android platform and build-tools
-        run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
       - name: Verify web signer bundle
         env:
@@ -36,6 +44,7 @@ jobs:
           npm ci --include=dev
           npm run build
           npm test
+          node ../test-pagination.cjs
           git diff --exit-code ../../app/src/main/assets/web/abogus.js
 
       - name: Unit tests, lint and debug APK
