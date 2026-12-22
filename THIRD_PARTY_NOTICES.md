@@ -19,7 +19,7 @@ MIT 许可正文随 `app/src/main/assets/web/ABOGUS_LICENSE.txt` 保存。
 - Mobile-FFmpeg：https://github.com/tanersener/mobile-ffmpeg（FFmpeg v4.4 构建）
 - FFmpeg：https://ffmpeg.org
 - 用途：动态 WebP → MP4 / GIF 转码。
-- AAR 内含的 FFmpeg 构建带 GPL 组件（构建配置见 AAR 内库字符串）；分发 APK 或再分发库时需遵守 AAR 内含组件的相应许可。
+- 当前 ARM64 构建的 libavcodec.so 中包含 `--enable-gpl`、`--enable-version3`、`--enable-libvidstab`、`--enable-libxvid` 和 `--enable-libopenh264`。上述链接只标识上游项目，未验证与预编译 AAR 的源码一一对应。公开分发 APK 前请按[发版指南](docs/RELEASE.md)核对对应源码和许可材料。
 
 ## AndroidX / Jetpack Compose / Material
 

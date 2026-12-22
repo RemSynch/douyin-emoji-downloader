@@ -1,0 +1,114 @@
+name: Android Release
+run-name: Draft v${{ inputs.version }} (code ${{ inputs.version_code }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号，例如 1.0.28（不带 v）'
+        required: true
+        type: string
+      version_code:
+        description: 'Android versionCode，必须递增，例如 29'
+        required: true
+        type: string
+      prerelease:
+        description: '标记为预发布版本'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: release
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      CODE: ${{ inputs.version_code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate version and prevent overwrites
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | .tag_name, .assets[].name' > "$RUNNER_TEMP/versions"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/tags?per_page=100" \
+            --jq '.[].name' >> "$RUNNER_TEMP/versions"
+          python3 tools/check-release.py "$VERSION" "$CODE" "$RUNNER_TEMP/versions"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify browser bundle and pagination
+        working-directory: tools/signer
+        run: |
+          npm ci --include=dev
+          npm run build
+          npm test
+          node ../test-pagination.cjs
+          git diff --exit-code ../../app/src/main/assets/web/abogus.js
+      - name: Test, lint and build unsigned APKs
+        run: |
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleRelease \
+            "-PapkVersionName=$VERSION" "-PapkVersionCode=$CODE"
+
+      - name: Sign and verify both APKs
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${KEYSTORE_BASE64:?Missing ANDROID_KEYSTORE_BASE64}" "${STORE_PASSWORD:?Missing ANDROID_KEYSTORE_PASSWORD}"
+          : "${KEY_ALIAS:?Missing ANDROID_KEY_ALIAS}" "${KEY_PASSWORD:?Missing ANDROID_KEY_PASSWORD}"
+          ks=$(mktemp "$RUNNER_TEMP/release.XXXXXX")
+          trap 'rm -f "$ks"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ks"
+          unset KEYSTORE_BASE64
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir -p release
+          for abi in arm64-v8a armeabi-v7a; do
+            apk="release/douyin-emoji-v$VERSION-code$CODE-$abi.apk"
+            "$sdk/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \
+              --out "$apk" "app/build/outputs/apk/release/app-$abi-release-unsigned.apk"
+            "$sdk/apksigner" verify --verbose --print-certs "$apk"
+            "$sdk/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+            grep -F "versionCode='$CODE' versionName='$VERSION'" "$RUNNER_TEMP/badging"
+          done
+          (cd release && sha256sum *.apk > SHA256SUMS.txt)
+
+      - name: Create draft for manual review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          args=()
+          if [[ "$PRERELEASE" == true ]]; then args+=(--prerelease); fi
+          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" \
+            --title "抖表情收藏 v$VERSION" --generate-notes "${args[@]}" \
+            release/*.apk release/SHA256SUMS.txt LICENSE THIRD_PARTY_NOTICES.md

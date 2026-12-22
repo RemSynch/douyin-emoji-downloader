@@ -16,6 +16,13 @@
 *.class
 *.keystore
 *.jks
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+*.keystore.base64
 keystore.properties
 local.properties
 tools/signer/node_modules/
