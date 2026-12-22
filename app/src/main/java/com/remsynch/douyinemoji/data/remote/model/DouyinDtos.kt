@@ -12,6 +12,7 @@ data class BridgePayload(
     val httpStatus: Int? = null,
     val statusCode: Int? = null,
     val statusMessage: String? = null,
+    val account: String? = null,
     val loggedIn: Boolean? = null,
     val hasMore: Boolean? = null,
     val nextCursor: String? = null,
@@ -19,6 +20,8 @@ data class BridgePayload(
 
 @Serializable
 data class StickerPageDto(
+    @SerialName("update_version") val version: String? = null,
+    @SerialName("total_counts") val total: Int? = null,
     val resources: List<StickerResourceDto> = emptyList(),
 )
 
@@ -29,6 +32,7 @@ data class StickerResourceDto(
 
 @Serializable
 data class StickerDto(
+    val hash: String? = null,
     @SerialName("id_str") val idStr: String? = null,
     @SerialName("animate_url") val animateUrl: StickerAssetDto? = null,
     @SerialName("static_url") val staticUrl: StickerAssetDto? = null,

@@ -71,6 +71,7 @@ private enum class ConfirmAction {
 fun HomeScreen(
     state: UiState,
     onSync: () -> Unit,
+    onFullSync: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenLog: () -> Unit,
     onCloseSettings: () -> Unit,
@@ -93,6 +94,7 @@ fun HomeScreen(
     val subtitle = when {
         state.isSyncing -> "正在同步收藏…"
         state.stickers.isEmpty() -> "还没有同步表情"
+        state.filter != StickerFilter.All -> "当前 ${visible.size} 个 · 共 ${state.stickers.size} 个"
         else -> "已同步 ${state.stickers.size} 个表情"
     }
 
@@ -101,7 +103,7 @@ fun HomeScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text(text = "我的收藏表情")
+                        Text("我的收藏表情", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.labelSmall,
@@ -119,7 +121,7 @@ fun HomeScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "同步收藏表情",
+                            contentDescription = "增量同步收藏表情",
                         )
                     }
                     IconButton(
@@ -215,6 +217,7 @@ fun HomeScreen(
 
     if (state.settingsOpen) {
         SettingsSheet(
+            onFullSync = onFullSync,
             format = state.animatedFormat,
             onFormatChange = onAnimatedFormatChange,
             gifCompression = state.gifCompression,
@@ -287,9 +290,9 @@ private fun SyncProgressCard(sync: SyncUiState.Running) {
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             when (val stage = sync.stage) {
-                SyncStage.Fetching -> {
+                is SyncStage.Fetching -> {
                     Text(
-                        text = "正在读取收藏表情列表…",
+                        text = (if (stage.full) "全量同步" else "增量同步") + " · 正在核对第 ${stage.page} 页",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Spacer(Modifier.size(10.dp))
@@ -389,7 +392,7 @@ private fun EmptyState(
         )
         Spacer(Modifier.size(8.dp))
         Text(
-            text = "一次读取全部收藏或自定义表情，保留原始格式。动态表情可转成 MP4 或 GIF 保存到相册。",
+            text = "首次同步会读取全部收藏，以后只下载新增或更新的表情。动图可保存为 GIF 或 MP4。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -448,9 +451,8 @@ private fun HomeBottomBar(
 ) {
     val export = state.export
     Surface(
-        tonalElevation = 3.dp,
-        shadowElevation = 8.dp,
-        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 2.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
             modifier = Modifier
@@ -461,11 +463,11 @@ private fun HomeBottomBar(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "已选 ${state.selectedIds.size} / ${state.stickers.size}",
+                    text = if (state.selectedIds.isEmpty()) "点选或长按滑选" else "已选 ${state.selectedIds.size} 个",
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
-                    text = if (export is ExportUiState.Running) "${export.progress.active.size} 张正在处理 · 点击查看详情" else "保存位置：相册 / 抖音表情",
+                    text = if (export is ExportUiState.Running) "${export.progress.active.size} 张正在处理 · 点击查看详情" else "相册 / 抖音表情",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

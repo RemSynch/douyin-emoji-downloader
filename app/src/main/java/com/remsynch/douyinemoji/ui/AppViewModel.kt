@@ -50,10 +50,6 @@ class AppViewModel(
         viewModelScope.launch { container.preferences.gifCompression.collect { value -> _uiState.update { it.copy(gifCompression = value) } } }
         viewModelScope.launch { container.preferences.gifTargetKb.collect { value -> _uiState.update { it.copy(gifTargetKb = value) } } }
         viewModelScope.launch {
-            val local = runCatching { container.stickerRepository.loadLocal() }.getOrDefault(emptyList())
-            _uiState.update { it.copy(stickers = local) }
-        }
-        viewModelScope.launch {
             container.webSession.pageState.collect { state ->
                 when (state) {
                     is WebPageState.Ready -> if (isHomePageUrl(state.url)) scheduleAuthCheck(manual = false)
@@ -175,7 +171,7 @@ class AppViewModel(
         }
     }
 
-    fun sync() {
+    fun sync(forceFull: Boolean = false) {
         val state = _uiState.value
         if (state.isBusy) return
         when (state.session) {
@@ -188,9 +184,11 @@ class AppViewModel(
             }
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(sync = SyncUiState.Running(SyncStage.Fetching)) }
+            _uiState.update { it.copy(sync = SyncUiState.Running(SyncStage.Fetching(full = forceFull))) }
+            val startedAt = android.os.SystemClock.elapsedRealtime()
             try {
                 val outcome = container.stickerRepository.sync(
+                    forceFull = forceFull,
                     onStage = { stage -> _uiState.update { it.copy(sync = SyncUiState.Running(stage)) } },
                     onPage = { stickers -> _uiState.update { it.copy(stickers = stickers) } },
                 )
@@ -202,10 +200,13 @@ class AppViewModel(
                         selectedIds = current.selectedIds.filter { it in ids }.toSet(),
                     )
                 }
+                val mode = if (outcome.full) "全量同步" else "增量同步"
+                val elapsed = (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000.0
+                val seconds = String.format(java.util.Locale.ROOT, "%.1f 秒", elapsed)
                 emit(
                     when {
                         outcome.remoteCount == 0 -> "当前账号没有已收藏的表情"
-                        outcome.failures.isEmpty() -> "已同步 ${outcome.stickers.size} 个表情"
+                        outcome.failures.isEmpty() -> "$mode · 新增 ${outcome.added}，更新 ${outcome.refreshed}，共 ${outcome.stickers.size} 个 · $seconds"
                         else -> "已同步 ${outcome.stickers.size} 个，${outcome.failures.size} 个下载失败"
                     },
                 )
@@ -281,6 +282,7 @@ class AppViewModel(
         try {
             val loggedIn = container.authRepository.isLoggedIn()
             if (loggedIn) {
+                refreshLocal()
                 _uiState.update {
                     it.copy(
                         session = SessionState.LoggedIn,
@@ -288,7 +290,6 @@ class AppViewModel(
                         loginBusy = false,
                     )
                 }
-                refreshLocal()
                 if (_uiState.value.stickers.isEmpty() && !_uiState.value.isSyncing) sync()
                 if (manual) emit("登录成功")
             } else {

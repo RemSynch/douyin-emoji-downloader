@@ -21,6 +21,8 @@ class StickerApiParser(
         explicitNulls = false
     },
 ) {
+    fun accountKey(raw: String): String? = decode(raw).account?.takeIf { it.isNotBlank() }?.let(::sha256)
+
     fun parseLogin(raw: String): Boolean {
         val payload = decode(raw)
         if (!payload.ok) fail(payload)
@@ -36,7 +38,12 @@ class StickerApiParser(
     fun parseFavoritesPage(raw: String): FavoritesPage {
         val payload = decode(raw)
         if (!payload.ok) fail(payload)
-        return FavoritesPage(parseStickers(payload), payload.hasMore, payload.nextCursor)
+        val page = payload.pages.singleOrNull()
+        return FavoritesPage(
+            parseStickers(payload), payload.hasMore, payload.nextCursor,
+            page?.version?.takeIf { it.isNotBlank() && it != "0" }, page?.total,
+            payload.pages.sumOf { p -> p.resources.sumOf { it.stickers.size } },
+        )
     }
 
     private fun parseStickers(payload: BridgePayload): List<RemoteSticker> {
@@ -50,10 +57,12 @@ class StickerApiParser(
                     ?: return@mapNotNull null
                 val url = asset.pickUrl() ?: return@mapNotNull null
                 val id = sticker.idStr?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: sticker.hash?.takeIf { it.isNotBlank() }?.let { "hash_$it" }
                     ?: ("url_" + sha256(url).take(32))
                 if (!seen.add(id)) return@mapNotNull null
                 RemoteSticker(
                     id = id,
+                    contentHash = sticker.hash?.takeIf { it.isNotBlank() },
                     url = url,
                     animated = sticker.animateUrl?.hasUsableUrl() == true,
                 )
@@ -144,4 +153,11 @@ class StickerApiParser(
         .joinToString("") { "%02x".format(it) }
 }
 
-data class FavoritesPage(val stickers: List<RemoteSticker>, val hasMore: Boolean?, val nextCursor: String?)
+data class FavoritesPage(
+    val stickers: List<RemoteSticker>,
+    val hasMore: Boolean?,
+    val nextCursor: String?,
+    val version: String? = null,
+    val total: Int? = null,
+    val rawCount: Int = stickers.size,
+)

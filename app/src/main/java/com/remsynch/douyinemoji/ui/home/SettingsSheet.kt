@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -42,6 +43,7 @@ import com.remsynch.douyinemoji.domain.model.AnimatedOutputFormat
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheet(
+    onFullSync: () -> Unit,
     format: AnimatedOutputFormat,
     onFormatChange: (AnimatedOutputFormat) -> Unit,
     gifCompression: Boolean,
@@ -73,6 +75,22 @@ fun SettingsSheet(
             )
             Spacer(Modifier.size(16.dp))
 
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("收藏同步", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.size(4.dp))
+                    Text("默认增量同步。距上次校准满 7 天后，下次同步会自动全量核对。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.width(12.dp))
+                OutlinedButton(onClick = onFullSync) {
+                    Icon(Icons.Rounded.Sync, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("全量同步")
+                }
+            }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
             Text(
                 text = "动态表情导出格式",
                 style = MaterialTheme.typography.titleMedium,
@@ -176,7 +194,7 @@ fun SettingsSheet(
             Text(
                 text = "版本 ${BuildConfig.VERSION_NAME}\n" +
                     "只同步当前账号的收藏/自定义表情；系统表情、未收藏的聊天表情不在范围内。\n" +
-                    "签名：abogus 2.1.1（MIT） · 转码：Mobile-FFmpeg 4.4",
+                    "签名：abogus 2.1.1（MIT） · 转码：Mobile-FFmpeg 4.4 · Gifsicle 1.100",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

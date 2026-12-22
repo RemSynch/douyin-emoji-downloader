@@ -13,7 +13,7 @@ interface AuthRepository {
 interface StickerRepository {
     suspend fun loadLocal(): List<Sticker>
 
-    suspend fun sync(onStage: (SyncStage) -> Unit, onPage: (List<Sticker>) -> Unit): SyncOutcome
+    suspend fun sync(forceFull: Boolean = false, onStage: (SyncStage) -> Unit, onPage: (List<Sticker>) -> Unit): SyncOutcome
 
     suspend fun clearLocal()
 }

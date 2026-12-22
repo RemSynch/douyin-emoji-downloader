@@ -5,10 +5,11 @@ data class RemoteSticker(
     val id: String,
     val url: String,
     val animated: Boolean,
+    val contentHash: String? = null,
 )
 
 sealed interface SyncStage {
-    data object Fetching : SyncStage
+    data class Fetching(val page: Int = 1, val full: Boolean = false) : SyncStage
 
     data class Downloading(
         val done: Int,
@@ -26,6 +27,10 @@ data class SyncOutcome(
     val stickers: List<Sticker>,
     val failures: List<DownloadFailure>,
     val remoteCount: Int,
+    val full: Boolean,
+    val added: Int,
+    val refreshed: Int,
+    val pages: Int,
 )
 
 data class ExportFailure(

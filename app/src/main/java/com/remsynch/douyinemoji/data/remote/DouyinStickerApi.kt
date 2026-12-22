@@ -7,9 +7,13 @@ class DouyinStickerApi(
     private val webSession: DouyinWebSession,
     private val parser: StickerApiParser,
 ) {
+    var accountKey: String? = null
+        private set
+
     suspend fun checkLogin(): Boolean {
         webSession.ensureHomeReady()
         val raw = webSession.awaitJs("window.__douyinBridge.checkLogin()")
+        accountKey = parser.accountKey(raw)
         return parser.parseLogin(raw)
     }
 

@@ -15,7 +15,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import com.remsynch.douyinemoji.R
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -105,7 +111,8 @@ fun DouyinEmojiApp(
 
             else -> HomeScreen(
                 state = state,
-                onSync = viewModel::sync,
+                onSync = { viewModel.sync() },
+                onFullSync = { viewModel.closeSettings(); viewModel.sync(forceFull = true) },
                 onOpenSettings = viewModel::openSettings,
                 onOpenLog = { showLog = true },
                 onCloseSettings = viewModel::closeSettings,
@@ -153,15 +160,23 @@ private fun PreparingScreen() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(20.dp))
-            Text(
-                text = "正在准备抖音会话…",
-                style = MaterialTheme.typography.titleMedium,
+            Image(
+                painterResource(R.drawable.ic_launcher_foreground),
+                contentDescription = null,
+                modifier = Modifier.size(88.dp).background(
+                    androidx.compose.ui.res.colorResource(R.color.ic_launcher_background), RoundedCornerShape(26.dp)),
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(22.dp))
             Text(
-                text = "首次打开需要加载抖音网页版\n请稍候",
+                stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(28.dp))
+            LinearProgressIndicator(modifier = Modifier.width(144.dp).height(4.dp))
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "正在连接抖音，检查登录状态",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

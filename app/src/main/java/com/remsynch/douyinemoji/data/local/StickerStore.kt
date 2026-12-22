@@ -28,11 +28,15 @@ class StickerStore(
     private val indexMutex = Mutex()
 
     suspend fun load(): List<Sticker> = withContext(Dispatchers.IO) {
+        indexMutex.withLock { readIndex().stickers }
+    }
+
+    suspend fun snapshot() = withContext(Dispatchers.IO) {
         indexMutex.withLock { readIndex() }
     }
 
-    suspend fun save(stickers: List<Sticker>) = withContext(Dispatchers.IO) {
-        indexMutex.withLock { writeIndex(stickers) }
+    suspend fun save(stickers: List<Sticker>, checkpoint: SyncCheckpoint? = null) = withContext(Dispatchers.IO) {
+        indexMutex.withLock { writeIndex(StickerIndex(stickers = stickers, checkpoint = checkpoint)) }
     }
 
     suspend fun clear(): Unit = withContext(Dispatchers.IO) {
@@ -76,25 +80,29 @@ class StickerStore(
         }
     }
 
-    private fun readIndex(): List<Sticker> {
-        if (!indexFile.isFile) return emptyList()
+    private fun readIndex(): StickerIndex {
+        if (!indexFile.isFile) return StickerIndex()
         val stored = runCatching {
             json.decodeFromString<StickerIndex>(indexFile.readText(Charsets.UTF_8))
         }.getOrNull()
         if (stored == null) {
             indexFile.delete()
-            return emptyList()
+            return StickerIndex()
         }
-        return stored.stickers.filter { sticker ->
+        val valid = stored.stickers.filter { sticker ->
             val file = File(sticker.localPath)
-            file.isFile && file.length() > 0L
+            file.isFile && file.length() > 0L && file.length() == sticker.byteSize
         }
+        return if (valid.size == stored.stickers.size) stored else stored.copy(
+            stickers = valid,
+            checkpoint = stored.checkpoint?.copy(version = null, total = null, calibratedAt = 0),
+        )
     }
 
-    private fun writeIndex(stickers: List<Sticker>) {
+    private fun writeIndex(index: StickerIndex) {
         indexFile.parentFile?.mkdirs()
         val temp = File(indexFile.parentFile, "${indexFile.name}.tmp")
-        temp.writeText(json.encodeToString(StickerIndex(stickers = stickers)), Charsets.UTF_8)
+        temp.writeText(json.encodeToString(index), Charsets.UTF_8)
         try {
             Files.move(
                 temp.toPath(),
@@ -116,8 +124,17 @@ class StickerStore(
         .joinToString("") { "%02x".format(it) }
 
     @Serializable
-    private data class StickerIndex(
+    data class StickerIndex(
+        val checkpoint: SyncCheckpoint? = null,
         val version: Int = 1,
         val stickers: List<Sticker> = emptyList(),
     )
 }
+
+@Serializable
+data class SyncCheckpoint(
+    val account: String?,
+    val version: String?,
+    val total: Int?,
+    val calibratedAt: Long,
+)

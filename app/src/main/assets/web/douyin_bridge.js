@@ -101,7 +101,7 @@
         return failure('bad_response', { httpStatus: response.httpStatus });
       }
       if (data.status_code === 0 && data.user) {
-        return JSON.stringify({ ok: true, loggedIn: true, statusCode: 0 });
+        return JSON.stringify({ ok: true, loggedIn: true, statusCode: 0, account: String(data.user.sec_uid || data.user.uid || "") });
       }
       if (data.status_code === 8 || data.status_code === 0) {
         return JSON.stringify({

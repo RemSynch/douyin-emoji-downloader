@@ -17,6 +17,7 @@ data class Sticker(
     val animated: Boolean,
     val byteSize: Long,
     val updatedAt: Long,
+    val contentHash: String? = null,
 )
 
 enum class StickerFilter {
